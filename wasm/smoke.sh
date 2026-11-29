@@ -38,7 +38,7 @@ echo "linked: $(wc -c < "${work}/smoke.wasm" | tr -d ' ') bytes"
 cat > "${work}/fixture.dot" <<'GRAPH'
 digraph G { a -> b; b -> c [label="x"]; subgraph cluster_0 { c; d } n [label=<<b>h</b>>] }
 GRAPH
-wasmtime run "${work}/smoke.wasm" < "${work}/fixture.dot" > "${work}/got.plain"
+wasmtime run -C cache=n "${work}/smoke.wasm" < "${work}/fixture.dot" > "${work}/got.plain"
 
 said=$(head -n 1 "${work}/got.plain")
 echo "${said}"
