@@ -49,10 +49,10 @@ sed "s/@EXPAT_VERSION@/${expat_version}/g" "${here}/expat_config.h" > "${expat}/
 # one line of a source changed in place, and the build stopped when the line
 # is not there to change: a Graphviz that moved it needs the fix read again.
 edit() {
-  local file=$1 expression=$2 after=$3 what=$4
+  local file=$1 expression=$2 after=$3 what=$4 count=${5:-1}
   sed -i.orig "${expression}" "${file}"
   rm -f "${file}.orig"
-  [ "$(grep -c -e "${after}" "${file}")" = 1 ] || {
+  [ "$(grep -c -e "${after}" "${file}")" = "${count}" ] || {
     echo "${file#"${gv}/"}: ${what} does not look like the one this fix is for" >&2
     exit 1
   }
@@ -89,9 +89,10 @@ edit "${gv}/lib/common/labels.c" \
 
 # Graphviz keeps every image file it sizes open for the life of the process;
 # gvusershape_file_release always closes it, and gvusershape_file_access
-# opens it again when anything reads it.
+# opens it again when anything reads it. The changed line then reads as one
+# gvusershape_file_access already has: two of them, not one.
 usershape="${gv}/lib/gvc/gvusershape.c"
-edit "${usershape}" 's/^  if (us->nocache) {$/  if (us->f) {/' '^  if (us->f) {$' gvusershape_file_release
+edit "${usershape}" 's/^  if (us->nocache) {$/  if (us->f) {/' '^  if (us->f) {$' gvusershape_file_release 2
 
 # webp_size reads a WebP's size from where only a plain lossy one keeps it.
 apply webp-size.patch "${usershape}" 1af7a25ce49beda3222bd12dac1adbf67ffa11301a6112588a755138b5400e67 \

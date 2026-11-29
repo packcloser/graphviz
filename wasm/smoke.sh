@@ -43,7 +43,7 @@ wasmtime run -C cache=n "${work}/smoke.wasm" < "${work}/fixture.dot" > "${work}/
 said=$(head -n 1 "${work}/got.plain")
 echo "${said}"
 case "${said}" in
-"graphviz ${version} ("*) ;;
+"graphviz ${version}" | "graphviz ${version} ("*) ;;
 "graphviz "[0-9]*) [ -z "${version}" ] ;;
 *) false ;;
 esac || {
