@@ -2,7 +2,7 @@
 # platform and the wasm library from the commit and the pinned sources alone,
 # with no cache, runs each on a runner of its platform, and publishes the
 # archives with their checksums and a build provenance attestation over each.
-# A manual run does everything but publish.
+# A manual run does everything but publish, whatever ref it is started on.
 name: release
 
 on:
@@ -34,7 +34,7 @@ jobs:
       - name: Install hermetic (pinned, verified)
         uses: ./.github/actions/setup-hermetic
       - name: The tag names the pinned Graphviz
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         run: just release-tag "$GITHUB_REF_NAME"
       - name: The release notes' source section
         run: mkdir -p .build && just release-notes > .build/notes.md
@@ -141,7 +141,7 @@ jobs:
           bash wasm/smoke.sh unpacked/graphviz-wasm32-wasip1 "$(just _wasi-sdk-dir)"
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [plan, build, smoke, smoke-wasm]
     runs-on: ubuntu-24.04
     timeout-minutes: 15

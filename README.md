@@ -73,7 +73,7 @@ compares, and builds the wasm library on macOS too, which has to give linux's by
 ## What these builds leave out
 
 They take no library but expat. A dot from a distribution is usually built with more, and
-answers differently in the cases below. Each was observed on this build's `dot` 16.1.1.
+answers differently in the cases below. Each was observed on a `dot` built this way.
 
 - **No triangulation library (GTS).** `sfdp` is among the engines and cannot succeed in `dot`:
   on every graph, a single node included, it prints `Error: remove_overlap: Graphviz not built

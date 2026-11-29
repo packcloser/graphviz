@@ -15,7 +15,7 @@ Builds of [Graphviz](https://gitlab.com/graphviz/graphviz), from its release tar
 All are in the wasm library alone. Most are faults a program that keeps Graphviz in one
 long-lived process meets and upstream's `dot`, which lays out one input and exits, does not.
 They were written in forkcloser/go-graphviz, which built the library before this repository
-did; the two patch files' comments still say so.
+did; the three patch files' comments still say so.
 
 | Change | Where | Why |
 | --- | --- | --- |
