@@ -150,6 +150,102 @@ release-tag tag:
     fi
     echo "${tag}: Graphviz ${version}, release ${rest}"
 
+# The legs of a release, for limen's matrix lane (book/releasing.md): the two
+# products are built on linux, and each archive is then run on a runner of
+# its platform, the wasm library's on linux. Given the version (the tag
+# without its v, on a release alone), a tag that does not name the pinned
+# Graphviz is refused here, before anything is built.
+[positional-arguments]
+release-plan *version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ $# -eq 0 ] || just release-tag "v$1" >&2
+    cat <<'PLAN'
+    {
+      "build": [
+        {"leg": "native", "runner": "ubuntu-24.04"},
+        {"leg": "wasm", "runner": "ubuntu-24.04"}
+      ],
+      "smoke": [
+        {"leg": "linux-amd64", "runner": "ubuntu-24.04"},
+        {"leg": "linux-arm64", "runner": "ubuntu-24.04-arm"},
+        {"leg": "darwin-arm64", "runner": "macos-15"},
+        {"leg": "windows-amd64", "runner": "windows-2025"},
+        {"leg": "windows-arm64", "runner": "windows-11-arm"},
+        {"leg": "wasm32-wasip1", "runner": "ubuntu-24.04"}
+      ]
+    }
+    PLAN
+
+# Build one leg of a release, a product, and write its archives under
+# .build/assets/, each with its SBOM beside it: an SPDX JSON document by syft
+# from the toolset, as limen's signing and provenance policy asks. An
+# archive's name carries no version, so the version is not read.
+[positional-arguments]
+release-build leg *version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    rm -rf "${LIMEN_BUILD}/dist"
+    just product "$1"
+    mkdir -p "${LIMEN_BUILD}/assets"
+    for archive in "${LIMEN_BUILD}"/dist/*.tar.gz; do
+        name=${archive##*/}
+        mv "${archive}" "${LIMEN_BUILD}/assets/${name}"
+        SYFT_CHECK_FOR_APP_UPDATE=false SYFT_FILE_METADATA_CATALOGER_ENABLED=true \
+            syft scan "file:${LIMEN_BUILD}/assets/${name}" --source-name "${name}" -o "spdx-json=${LIMEN_BUILD}/assets/${name}.sbom.json"
+    done
+
+# Run what a release's build legs made, gathered under .build/assets/, on
+# this runner: the leg names the platform whose archive is unpacked and run.
+# dot is run as native/smoke.sh runs it; the wasm library is linked into a
+# program with the pinned wasi-sdk and run under the pinned wasmtime.
+[positional-arguments]
+release-smoke leg *version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    leg="$1"
+    archive="${LIMEN_BUILD}/assets/graphviz-${leg}.tar.gz"
+    [ -f "${archive}" ] || { echo "release-smoke: no archive for ${leg} under .build/assets/" >&2; exit 1; }
+    rm -rf "${LIMEN_BUILD}/smoke"
+    mkdir -p "${LIMEN_BUILD}/smoke"
+    tar -xzf "${archive}" -C "${LIMEN_BUILD}/smoke"
+    case "${leg}" in
+        wasm32-wasip1)
+            just _wasi-sdk
+            wasm/smoke.sh "${LIMEN_BUILD}/smoke/graphviz-${leg}" "$(just _wasi-sdk-dir)"
+            ;;
+        *) native/smoke.sh "${LIMEN_BUILD}/smoke/graphviz-${leg}" ;;
+    esac
+
+# goreleaser's before hook: what it is handed is the whole release and
+# nothing else, an archive for every platform and one for the wasm library,
+# each with an SBOM that names it.
+[positional-arguments]
+verify-assets version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    fail() { echo "verify-assets: $*" >&2; exit 1; }
+    want=0
+    for target in {{ platforms }} wasm32-wasip1; do
+        archive="${LIMEN_BUILD}/assets/graphviz-${target}.tar.gz"
+        [ -s "${archive}" ] || fail "${archive##*/} is missing"
+        [ -s "${archive}.sbom.json" ] || fail "${archive##*/}.sbom.json is missing"
+        [ "$(jq -r .name "${archive}.sbom.json")" = "${archive##*/}" ] ||
+            fail "${archive##*/}.sbom.json is not an SBOM of ${archive##*/}"
+        want=$((want + 2))
+    done
+    count=$(find "${LIMEN_BUILD}/assets" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')
+    [ "${count}" = "${want}" ] || fail ".build/assets holds ${count} entries, want ${want}: the archives and their SBOMs"
+    echo "verify-assets: ${want} assets, the whole release"
+
+# goreleaser's before hook: the release notes' source section, where
+# .release-go.yaml's footer reads it.
+release-footer:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "${LIMEN_BUILD}"
+    just release-notes > "${LIMEN_BUILD}/release-footer.md"
+
 # expat's release, from its tag: R_2_10_0 is 2.10.0.
 _expat-version:
     #!/usr/bin/env bash

@@ -22,17 +22,22 @@ Graphviz from 1. It carries:
 | --- | --- |
 | `graphviz-<os>-<arch>.tar.gz` | `dot` (`dot.exe` on windows) and the licence notices |
 | `graphviz-wasm32-wasip1.tar.gz` | `lib/libgraphviz.a`, `include/`, `BUILD` and the licence notices |
-| `checksums.txt` | the sha256 of each archive |
+| `<archive>.sbom.json` | the archive's SPDX SBOM |
+| `checksums.txt` | the sha256 of each archive and each SBOM |
+| `checksums.txt.sigstore.json` | cosign's keyless signature over `checksums.txt` |
 
-Each archive holds one directory of its own name. Every asset has a GitHub build provenance
-attestation:
+Each archive holds one directory of its own name. Every archive, every SBOM and `checksums.txt`
+has a GitHub build provenance attestation, signed by limen's release lane, which this
+repository's release workflow calls:
 
 ```sh
-gh attestation verify graphviz-linux-amd64.tar.gz --repo packcloser/graphviz
+gh attestation verify graphviz-linux-amd64.tar.gz --repo packcloser/graphviz \
+  --source-ref refs/tags/<tag> \
+  --signer-workflow farcloser/limen/.github/workflows/limen-release-matrix.yaml
 ```
 
 A repository consumes an archive through its `pins.yaml`, with
-`verify: github-attestation packcloser/graphviz packcloser/graphviz/.github/workflows/release.yaml`.
+`verify: github-attestation packcloser/graphviz farcloser/limen/.github/workflows/limen-release-matrix.yaml`.
 
 ### The wasm library
 
