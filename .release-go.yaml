@@ -52,7 +52,7 @@ release:
   replace_existing_artifacts: true
   # What the binaries and the library are built from, written by the
   # release-footer hook.
-  footer: '{{ readFile ".build/release-footer.md" }}'
+  footer: '{{ mustReadFile ".build/release-footer.md" }}'
 
 changelog:
   use: github-native
