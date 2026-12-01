@@ -38,6 +38,13 @@ gh attestation verify graphviz-linux-amd64.tar.gz --repo packcloser/graphviz \
 
 A repository consumes an archive through its `pins.yaml`, with
 `verify: github-attestation packcloser/graphviz farcloser/limen/.github/workflows/limen-release-matrix.yaml`.
+A release's version has four numbers under a `v`, which Renovate orders only when the entry
+says how to read it:
+
+```yaml
+extract-version: ^v(?<version>.+)$
+versioning: regex:^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)\.(?<build>\d+)$
+```
 
 ### The wasm library
 
