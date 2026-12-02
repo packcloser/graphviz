@@ -119,4 +119,6 @@ On windows the C library has no `drand48`, and Graphviz falls back to `rand`: a 
 
 This repository's own files are under the MIT licence (`LICENSE`). Graphviz is under the Eclipse
 Public License 2.0 and expat under the MIT licence; each archive carries their notices, and
-those of the two pieces of Graphviz under terms of their own.
+those of the two pieces of Graphviz under terms of their own. What changes Graphviz's source
+(`wasm/patches/` and the edits `wasm/build.sh` makes, listed in `UPSTREAM.md`) is under
+Graphviz's terms, the Eclipse Public License 2.0, not this repository's MIT.
