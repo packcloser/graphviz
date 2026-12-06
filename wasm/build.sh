@@ -241,6 +241,26 @@ edit "${fdp_layout}" 's/^  if (fdpLayout(g) != 0) {$/& PSinputscale = save_scale
   exit 1
 }
 
+# fdp works on a graph it derives from the one it is given, and decided three
+# things by comparing the addresses of that graph's nodes: which end of a
+# derived edge is its tail, the same for the edge to a port, and the direction
+# the ports of an edge are laid around a node. So the same graph was drawn two
+# ways, by where the allocator had put those nodes, which is what the process
+# did before. Each node of the derived graph is numbered as it is made
+# (ND_id): the three comparisons are of those numbers.
+edit "${fdp_layout}" 's/^      if (hd > tl)$/      if (ND_id(hd) > ND_id(tl))/' \
+  '^      if (ND_id(hd) > ND_id(tl))$' "the tail of a derived edge"
+edit "${fdp_layout}" 's/^        if (dn > m)$/        if (ND_id(dn) > ND_id(m))/' \
+  '^        if (ND_id(dn) > ND_id(m))$' "the tail of the edge to a port"
+edit "${fdp_layout}" 's/^  if (n < other) {$/  if (ND_id(n) < ND_id(other)) {/' \
+  '^  if (ND_id(n) < ND_id(other)) {$' "the direction of an edge's ports"
+# A node made without its number would compare as 0: there are three places
+# that make one, each numbering it on the line after.
+[ "$(grep -c 'ND_id(dn) = id++;' "${fdp_layout}")" = 3 ] && [ "$(grep -c 'mkDeriveNode(dg, ' "${fdp_layout}")" = 3 ] || {
+  echo "lib/fdpgen/layout.c: a derived node the fdp fix does not know is numbered" >&2
+  exit 1
+}
+
 # Built without a triangulation library, remove_overlap is a stand-in that
 # reports an error whatever it is given, and sfdp calls it at the end of
 # every layout: it reports when it is given sizes, which is when it was asked

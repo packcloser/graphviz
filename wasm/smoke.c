@@ -8,9 +8,12 @@
  * agclose and agdeledge asserted. And it lays out a graph whose
  * clusters overlap, which gave a rank of dot's more nodes than it had room
  * for: the layout fails with an error and the program goes on, where an
- * assertion stopped it. */
+ * assertion stopped it. And it lays one graph out with fdp forty times, the
+ * heap left with other holes before each: fdp ordered things by the addresses
+ * of its nodes, and drew the graph two ways. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "gvc.h"
 #include "gvplugin.h"
@@ -152,6 +155,51 @@ static int a_rank_too_full(GVC_t *gvc) {
   return 0;
 }
 
+/* The holes are of the sizes Graphviz asks for a node, a name and an edge,
+ * so that the next graph's are put in them, in another order each time. With
+ * fdp as Graphviz has it, the second layout is not the first. */
+static int fdp_whatever_the_heap(GVC_t *gvc) {
+  char *first = NULL;
+  unsigned seed = 12345;
+  for (int run = 0; run < 40; run++) {
+    void *held[40];
+    for (int k = 0; k < run; k++) {
+      seed = seed * 1103515245u + 12345u;
+      held[k] = malloc(8 + (seed >> 16) % 72);
+    }
+    for (int k = 0; k < run; k += 2) {
+      free(held[k]);
+    }
+    Agraph_t *graph = agmemread(
+        "digraph G105 { n0; n1; n2; n3 [shape=box]; n0 -> n2;"
+        " { rank=same; n2 -> n2 [label=\"flat\"]; }"
+        " subgraph cluster_0_3 { n0; n3; }"
+        " n2 -> n3; n1 -> n2; n0 -> n1; n3 -> n1; }");
+    char *data = NULL;
+    size_t length = 0;
+    if (graph == NULL || gvLayout(gvc, graph, "fdp") != 0 ||
+        gvRenderData(gvc, graph, "plain", &data, &length) != 0) {
+      fputs("fdp: no layout\n", stderr);
+      return 1;
+    }
+    if (first == NULL) {
+      first = strdup(data);
+    } else if (strcmp(first, data) != 0) {
+      fprintf(stderr, "fdp: layout %d of one graph is not the first:\n%s%s",
+              run + 1, first, data);
+      return 1;
+    }
+    gvFreeRenderData(data);
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    for (int k = 1; k < run; k += 2) {
+      free(held[k]);
+    }
+  }
+  free(first);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0) {
     return 1;
@@ -161,7 +209,7 @@ int main(void) {
     fputs("no context\n", stderr);
     return 1;
   }
-  if (a_rank_too_full(gvc) != 0) {
+  if (a_rank_too_full(gvc) != 0 || fdp_whatever_the_heap(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
