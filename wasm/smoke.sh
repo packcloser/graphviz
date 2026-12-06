@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Require the wasm library to link into a program, as its BUILD record says
-# a program is linked against it, and that program to read a graph, lay it
-# out and write it, under wasmtime.
+# a program is linked against it, and that program to rename a node a
+# subgraph has and close the graph, then read a graph, lay it out and write
+# it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
 # The link is half the check: it takes no --import-undefined, so a source
 # missing from the library stops it with the symbol's name. With a version,
@@ -56,4 +57,5 @@ if [ "${nodes}" != 5 ] || ! tail -n 1 "${work}/got.plain" | grep -qx stop; then
   cat "${work}/got.plain" >&2
   exit 1
 fi
+echo "agrelabel_node: a node a subgraph has is renamed in both, every edge is found, and the graph closes"
 echo "the dot engine: 5 nodes laid out"

@@ -1,6 +1,11 @@
 /* A program linked against libgraphviz.a, for wasm/smoke.sh: it reads one
  * graph from its standard input, lays it out with the dot engine and writes
- * it in the plain format, after a first line naming the Graphviz it is. */
+ * it in the plain format, after a first line naming the Graphviz it is.
+ * Before that, with no layout, it renames a node a subgraph has, among other
+ * nodes with the same neighbours, deletes edges and closes the graph:
+ * Graphviz's own agrelabel_node left the subgraph holding the node under its
+ * old ID and its neighbours holding its edges where that ID had put them, and
+ * agclose and agdeledge asserted. */
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -20,7 +25,102 @@ static lt_symlist_t builtins[] = {
     {0, 0},
 };
 
+static int renamed_in_a_subgraph(void) {
+  /* x -> a..f -> y, every edge named, c and its edges in a subgraph, and a
+   * loop on c: c is one of several ends in x's edges out and in y's edges in,
+   * which are ordered by the ID of the node at the other end. An ID is the
+   * address of the name and the nodes are named first, in order, so c is in
+   * the middle of both, and a new name, made later, takes it to the end. */
+  Agraph_t *graph = agmemread(
+      "digraph { x; a; b; c; d; e; f; y;"
+      " x -> a [key=xa]; x -> b [key=xb]; x -> d [key=xd]; x -> e [key=xe];"
+      " x -> f [key=xf];"
+      " a -> y [key=ay]; b -> y [key=by]; d -> y [key=dy]; e -> y [key=ey];"
+      " f -> y [key=fy];"
+      " subgraph s { x -> c [key=xc]; c -> y [key=cy]; c -> c [key=cc]; g } }");
+  if (graph == NULL) {
+    fputs("rename: no graph read\n", stderr);
+    return 1;
+  }
+  Agraph_t *sub = agsubg(graph, "s", 0);
+  Agnode_t *node = agnode(graph, "c", 0);
+  Agnode_t *x = agnode(graph, "x", 0);
+  Agnode_t *y = agnode(graph, "y", 0);
+  if (sub == NULL || node == NULL || x == NULL || y == NULL) {
+    fputs("rename: the graph is not the one written\n", stderr);
+    return 1;
+  }
+  /* Twice: the second rename starts from where the first left the sets. */
+  static char *const names[] = {"renamed", "again"};
+  for (size_t round = 0; round < sizeof(names) / sizeof(names[0]); round++) {
+    char *const name = names[round];
+    if (agrelabel_node(node, name) != 0) {
+      fputs("rename: agrelabel_node failed\n", stderr);
+      return 1;
+    }
+    if (agnode(graph, name, 0) != node || agnode(sub, name, 0) != node ||
+        agnode(graph, "c", 0) != NULL || agnode(sub, "c", 0) != NULL ||
+        agnode(sub, "g", 0) == NULL || agnnodes(sub) != 4 ||
+        agnnodes(graph) != 9) {
+      fputs("rename: the node is not under its new name alone, in the graph "
+            "and in the subgraph\n",
+            stderr);
+      return 1;
+    }
+    /* Every edge is found between its two ends, by its ends alone and by its
+     * name, in the graph, and c's in the subgraph too. */
+    static const char ends[] = "abdef";
+    for (size_t k = 0; ends[k] != '\0'; k++) {
+      char end[] = {ends[k], '\0'};
+      char out[] = {'x', ends[k], '\0'};
+      char in[] = {ends[k], 'y', '\0'};
+      Agnode_t *other = agnode(graph, end, 0);
+      if (other == NULL || agedge(graph, x, other, NULL, 0) == NULL ||
+          agedge(graph, x, other, out, 0) == NULL ||
+          agedge(graph, other, y, NULL, 0) == NULL ||
+          agedge(graph, other, y, in, 0) == NULL) {
+        fprintf(stderr, "rename: an edge of %s is not found any more\n", end);
+        return 1;
+      }
+    }
+    if (agedge(graph, x, node, "xc", 0) == NULL ||
+        agedge(graph, node, y, "cy", 0) == NULL ||
+        agedge(graph, node, node, "cc", 0) == NULL ||
+        agedge(sub, x, node, "xc", 0) == NULL ||
+        agedge(sub, node, y, "cy", 0) == NULL ||
+        agedge(sub, node, node, "cc", 0) == NULL ||
+        agdegree(graph, node, 1, 1) != 4 || agdegree(sub, node, 1, 1) != 4 ||
+        agdegree(graph, x, 0, 1) != 6 || agdegree(graph, y, 1, 0) != 6 ||
+        agnedges(graph) != 13 || agnedges(sub) != 3) {
+      fputs("rename: an edge of the renamed node is not found any more\n",
+            stderr);
+      return 1;
+    }
+  }
+  /* What asserted: an edge deleted from a set the rename had left out of
+   * order, and the graph closed. */
+  for (Agedge_t *e = agfstout(graph, x), *next; e != NULL; e = next) {
+    next = agnxtout(graph, e);
+    if (agdeledge(graph, e) != 0) {
+      fputs("rename: an edge was not deleted\n", stderr);
+      return 1;
+    }
+  }
+  if (agnedges(graph) != 7 || agnedges(sub) != 2) {
+    fputs("rename: not the edges that are left\n", stderr);
+    return 1;
+  }
+  if (agclose(graph) != 0) {
+    fputs("rename: the graph did not close\n", stderr);
+    return 1;
+  }
+  return 0;
+}
+
 int main(void) {
+  if (renamed_in_a_subgraph() != 0) {
+    return 1;
+  }
   GVC_t *gvc = gvContextPlugins(builtins, 0);
   if (gvc == NULL) {
     fputs("no context\n", stderr);
