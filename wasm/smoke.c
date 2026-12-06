@@ -5,7 +5,10 @@
  * nodes with the same neighbours, deletes edges and closes the graph:
  * Graphviz's own agrelabel_node left the subgraph holding the node under its
  * old ID and its neighbours holding its edges where that ID had put them, and
- * agclose and agdeledge asserted. */
+ * agclose and agdeledge asserted. And it lays out a graph whose
+ * clusters overlap, which gave a rank of dot's more nodes than it had room
+ * for: the layout fails with an error and the program goes on, where an
+ * assertion stopped it. */
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -117,6 +120,38 @@ static int renamed_in_a_subgraph(void) {
   return 0;
 }
 
+/* dot reports a layout it gives up through agerr, as it does its other
+ * errors, and gvLayout returns 0 whatever dot did: the count of errors is
+ * where the failure is read. */
+static int a_rank_too_full(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph G274 {"
+      " n0 [shape=box]; n1 [shape=record label=\"{a1|b|{c|d}}\"]; n2; n3; n4;"
+      " n5 [shape=box];"
+      " n2 -> n0;"
+      " subgraph cluster_4_5 { n4; n5; }"
+      " subgraph cluster_0_2 { n0; n2; }"
+      " subgraph cluster_0_1 { n0; n1; }"
+      " n4 -> n5; n1 -> n4;"
+      " subgraph cluster_4_3 { n4; n3; }"
+      " n3 -> n5;"
+      " { rank=same; n0 -> n5 [label=\"flat\"]; }"
+      " n3 -> n4; }");
+  if (graph == NULL) {
+    fputs("full rank: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  if (agreseterrors() == 0) {
+    fputs("full rank: dot reported no error\n", stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0) {
     return 1;
@@ -124,6 +159,9 @@ int main(void) {
   GVC_t *gvc = gvContextPlugins(builtins, 0);
   if (gvc == NULL) {
     fputs("no context\n", stderr);
+    return 1;
+  }
+  if (a_rank_too_full(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

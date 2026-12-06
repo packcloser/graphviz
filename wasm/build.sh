@@ -176,6 +176,14 @@ apply relabel-edges.patch "${gv}/lib/cgraph/edge.c" 02a1222970de7debb2a1e71f8708
 apply relabel-subgraphs.patch "${gv}/lib/cgraph/node.c" 4034181bc387bef5cab42855409766c115244169d80bde758cd6b0940aa91eab \
   "packcloser: a node's ID is its own, shared by every graph that has it"
 
+# install_in_rank (lib/dotgen/mincross.c) put a node into a rank that was
+# full, past its end, and asserted after: a graph whose clusters overlap can
+# give a rank more nodes than its room was counted for. The patch refuses the
+# node with an error, which build_ranks and mincross already pass up, so the
+# layout fails and the process goes on.
+apply rank-full.patch "${gv}/lib/dotgen/mincross.c" a2015f0f65950422645ced5a90a4f917c51ea174886435ba600080639b3697c6 \
+  'packcloser: a rank that is full takes no node'
+
 # parse_reclbl (lib/common/shapes.c) frees what it built, when a record label
 # cannot be read, by a count of fields it sets only once it is done.
 apply reclbl-free.patch "${gv}/lib/common/shapes.c" 78370a37daef0003c4a00bd303b744f811dd240668fee57e3e7d6b06321aa82c \
