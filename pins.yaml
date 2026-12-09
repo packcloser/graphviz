@@ -14,9 +14,9 @@ pins:
     url: https://gitlab.com/api/v4/projects/4207231/packages/generic/graphviz-releases/${version}/graphviz-${version}.tar.gz
     verify: download
     digest:
-      version: 16.1.2
-      source: 3d8ecc6892ab4a75f995687ffb798339aa59ca3fc861ef046537ddd6b2ae93bd
-      sha256: 4375153fde8bd1ddc09a5ab715cb08c8df8bb35c677cc2ffe67acde808527512
+      version: 16.1.3
+      source: a614ea2258884055a576ed722ebc52aa3519827f895876c93de3dbc7a78bc10f
+      sha256: af5a548158ed0873eb9ab894a044de0d48ac98ba4d74ea951c7293e07914f298
   # expat, which Graphviz parses HTML-like labels with. The release tarball,
   # the one libexpat signs, not the tag's archive: Sebastian Pipping, who
   # publishes the releases, signs them with the key named here.
