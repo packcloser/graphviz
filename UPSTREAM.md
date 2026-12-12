@@ -37,3 +37,17 @@ did; the patch files' comments still say so.
 | `agstrcanon_bytes` is `4n+3` | `lib/cgraph/agstrcanon.h` (one line, `wasm/build.sh`) | The DOT writer's buffer of `2n+3` bytes is too small for a string that is nearly all quotes (two bytes each, and a line break after every `linelength` characters): an 8 KiB label came out with bytes of the heap in it, a 2 MiB one trapped the module |
 
 None has been reported upstream from this repository.
+
+## What `dot` does with the same faults
+
+`dot` is what upstream's sources do, to compare against: a fault it has is written here and
+stays in it. Every row above is code `dot` is built from, unchanged.
+
+- A rank filled past its room ([packcloser/graphviz#11](https://github.com/packcloser/graphviz/issues/11)):
+  on the graph `wasm/smoke.c` gives the library for it, `dot` 16.1.3 prints two "was already
+  in a rankset" warnings and draws nothing; how it ends differs from one run to the next. It
+  dies of a segmentation fault or of a bus error, or it does not exit. On the graph the fault
+  was first reported with, `dot` 16.1.2 printed the same warnings and had not exited after
+  ten minutes.
+
+No other row has been tried against `dot`.
