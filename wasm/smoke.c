@@ -10,7 +10,9 @@
  * for: the layout fails with an error and the program goes on, where an
  * assertion stopped it. And it lays one graph out with fdp forty times, the
  * heap left with other holes before each: fdp ordered things by the addresses
- * of its nodes, and drew the graph two ways. */
+ * of its nodes, and drew the graph two ways. And it lays out two labelled
+ * subgraphs of one root, each by itself, and frees them, eight times: dot
+ * freed such a label and Graphviz freed it again. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -200,6 +202,34 @@ static int fdp_whatever_the_heap(GVC_t *gvc) {
   return 0;
 }
 
+/* A subgraph laid out by itself, with a label of its own, is where dot freed
+ * the label and Graphviz freed it again. Two of them, of one root, both laid
+ * out before either is freed, and all of it again: what the second free did
+ * to the allocator stops a later round, by the third as Graphviz has it. */
+static int labelled_subgraphs_laid_out(GVC_t *gvc) {
+  for (int round = 0; round < 8; round++) {
+    Agraph_t *graph = agmemread(
+        "digraph R { subgraph a { label=\"the a\"; a1 -> a2 }"
+        " subgraph b { label=\"the b\"; b1 -> b2 } }");
+    if (graph == NULL) {
+      fputs("labelled subgraphs: no graph read\n", stderr);
+      return 1;
+    }
+    Agraph_t *a = agsubg(graph, "a", 0);
+    Agraph_t *b = agsubg(graph, "b", 0);
+    agreseterrors();
+    if (a == NULL || b == NULL || gvLayout(gvc, a, "dot") != 0 ||
+        gvLayout(gvc, b, "dot") != 0 || agreseterrors() != 0) {
+      fprintf(stderr, "labelled subgraphs: no layout in round %d\n", round);
+      return 1;
+    }
+    gvFreeLayout(gvc, a);
+    gvFreeLayout(gvc, b);
+    agclose(graph);
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0) {
     return 1;
@@ -209,7 +239,8 @@ int main(void) {
     fputs("no context\n", stderr);
     return 1;
   }
-  if (a_rank_too_full(gvc) != 0 || fdp_whatever_the_heap(gvc) != 0) {
+  if (a_rank_too_full(gvc) != 0 || fdp_whatever_the_heap(gvc) != 0 ||
+      labelled_subgraphs_laid_out(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

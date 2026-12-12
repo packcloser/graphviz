@@ -3,8 +3,9 @@
 # a program is linked against it, and that program to rename a node a
 # subgraph has and close the graph, to get an error from dot for a graph that
 # fills a rank past its room, to get one drawing from fdp for one graph
-# wherever the allocator puts it, then to read a graph, lay it out and write
-# it, under wasmtime.
+# wherever the allocator puts it, to lay out and free two labelled subgraphs
+# of one root over and over, then to read a graph, lay it out and write it,
+# under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
 # The link is half the check: it takes no --import-undefined, so a source
 # missing from the library stops it with the symbol's name. With a version,
@@ -71,4 +72,5 @@ fi
 echo "agrelabel_node: a node a subgraph has is renamed in both, every edge is found, and the graph closes"
 echo "the dot engine: a rank filled past its room is an error, and the next layout runs"
 echo "the fdp engine: one graph, forty heaps, one drawing"
+echo "the dot engine: two labelled subgraphs of one root laid out and freed, eight times over"
 echo "the dot engine: 5 nodes laid out"
