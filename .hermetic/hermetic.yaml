@@ -12,7 +12,7 @@ checksum:
 
 registries:
   - type: standard
-    ref: v4.596.0 # renovate: depName=aquaproj/aqua-registry
+    ref: v4.599.0 # renovate: depName=aquaproj/aqua-registry
   - name: local
     type: local
     path: ../.limen/hermetic-registry.yaml
@@ -33,5 +33,5 @@ packages:
   # this limen pins: a limen bump changes that file, never this list
   # (book/tooling.md).
   - name: ziglang/zig@0.15.2
-  - name: bytecodealliance/wasmtime@v51.0.0
+  - name: bytecodealliance/wasmtime@v51.0.1
   - import: ../.limen/hermetic.yaml
