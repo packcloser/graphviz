@@ -1,0 +1,88 @@
+--- lib/cgraph/node.c
++++ lib/cgraph/node.c
+@@ -214,21 +214,44 @@
+ 	return FAILURE;
+ }
+ 
+-static void dict_relabel(Agraph_t *ignored, Agobj_t *node, void *arg) {
+-    (void)ignored;
+-    Agnode_t *const n = (Agnode_t *)((char *)node - offsetof(Agnode_t, base));
++// packcloser: a node's ID is its own, shared by every graph that has it, and
++// two kinds of set are keyed by it: each such graph's set of nodes, and, in
++// each such graph, the sets of edges of the nodes at the other end of the
++// node's edges (lib/cgraph/edge.c orders a node's edges by the ID of the node
++// at their other end). dict_relabel re-keyed the root's set of nodes, once
++// for each graph it was handed, and nothing else: a subgraph kept the node
++// under an ID it no longer had, and its neighbours kept its edges where the
++// old ID had put them. An edge was then not found, and closing the graph or
++// deleting an edge asserted. Every graph that has the node lets go of it and
++// of its edges before the ID changes, and takes them back after.
++typedef struct {
++    Agraph_t *g;
++    Agsubnode_t *sn;
++} relabel_held_t;
+ 
+-    Agraph_t *const g = agraphof(n);
+-    const IDTYPE new_id = *(IDTYPE *)arg;
+-    Agsubnode_t *key = agsubrep(g, n);
+-    assert(key != NULL && "node being renamed does not exist");
+-    node_set_remove(g->n_id, key->node->base.tag.id);
+-    AGID(key->node) = new_id;
+-    node_set_add(g->n_id, key);
+-    /* because all the subgraphs share the same node now, this
+-       now requires a separate deletion and insertion phase */
++void agrelabel_edges(Agraph_t *g, Agnode_t *n, bool take);
++
++static size_t relabel_count(Agraph_t *g, Agnode_t *n) {
++    if (agsubrep(g, n) == NULL)
++	return 0;
++    size_t count = 1;
++    for (Agraph_t *s = agfstsubg(g); s != NULL; s = agnxtsubg(s))
++	count += relabel_count(s, n);
++    return count;
+ }
+ 
++static void relabel_collect(Agraph_t *g, Agnode_t *n, relabel_held_t *held,
++                            size_t *at) {
++    Agsubnode_t *const sn = agsubrep(g, n);
++    if (sn == NULL)
++	return;
++    held[*at].g = g;
++    held[*at].sn = sn;
++    ++*at;
++    for (Agraph_t *s = agfstsubg(g); s != NULL; s = agnxtsubg(s))
++	relabel_collect(s, n, held, at);
++}
++
+ int agrelabel_node(Agnode_t * n, char *newname)
+ {
+     Agraph_t *g;
+@@ -239,8 +262,27 @@
+ 	return FAILURE;
+     if (agmapnametoid(g, AGNODE, newname, &new_id, true)) {
+ 	if (agfindnode_by_id(agroot(g), new_id) == NULL) {
++	    const size_t count = relabel_count(g, n);
++	    relabel_held_t *const held = calloc(count, sizeof(held[0]));
++	    if (held == NULL) {
++		agfreeid(g, AGNODE, new_id);
++		return FAILURE;
++	    }
++	    size_t at = 0;
++	    relabel_collect(g, n, held, &at);
++	    // the edges first: they are reached through the node, which a
++	    // subgraph finds by its ID
++	    for (size_t i = 0; i < at; i++)
++		agrelabel_edges(held[i].g, n, true);
++	    for (size_t i = 0; i < at; i++)
++		node_set_remove(held[i].g->n_id, AGID(n));
+ 	    agfreeid(g, AGNODE, AGID(n));
+-	    agapply(g, &n->base, dict_relabel, &new_id, false);
++	    AGID(n) = new_id;
++	    for (size_t i = 0; i < at; i++)
++		node_set_add(held[i].g->n_id, held[i].sn);
++	    for (size_t i = 0; i < at; i++)
++		agrelabel_edges(held[i].g, n, false);
++	    free(held);
+ 	    return SUCCESS;
+ 	} else {
+ 	    agfreeid(g, AGNODE, new_id);	/* couldn't use it after all */

@@ -163,6 +163,27 @@ edit "${gv}/lib/cgraph/grammar.c" \
   's/^	aagparse(scanner);$/	if (aagparse(scanner) != 0) graph_error(scanner);/' \
   '^	if (aagparse(scanner) != 0) graph_error(scanner);$' agconcat
 
+# agrelabel_node (lib/cgraph/node.c) re-keyed the root's set of nodes once for
+# every graph that has the node, and nothing else that is keyed by the node's
+# ID: a subgraph kept the node under the ID it no longer had, and the nodes at
+# the other end of its edges kept those edges where the old ID had put them
+# (lib/cgraph/edge.c orders a node's edges by the ID of the node at their
+# other end). An edge was then not found, and agclose or agdeledge asserted.
+# The two patches take the node, and its edges in its neighbours' sets, out of
+# each graph that has it, change the ID, and put them back.
+apply relabel-edges.patch "${gv}/lib/cgraph/edge.c" 02a1222970de7debb2a1e71f870855848c5795bae15937dc5730a27fc85998a5 \
+  'packcloser: for agrelabel_node'
+apply relabel-subgraphs.patch "${gv}/lib/cgraph/node.c" 4034181bc387bef5cab42855409766c115244169d80bde758cd6b0940aa91eab \
+  "packcloser: a node's ID is its own, shared by every graph that has it"
+
+# install_in_rank (lib/dotgen/mincross.c) put a node into a rank that was
+# full, past its end, and asserted after: a graph whose clusters overlap can
+# give a rank more nodes than its room was counted for. The patch refuses the
+# node with an error, which build_ranks and mincross already pass up, so the
+# layout fails and the process goes on.
+apply rank-full.patch "${gv}/lib/dotgen/mincross.c" a2015f0f65950422645ced5a90a4f917c51ea174886435ba600080639b3697c6 \
+  'packcloser: a rank that is full takes no node'
+
 # parse_reclbl (lib/common/shapes.c) frees what it built, when a record label
 # cannot be read, by a count of fields it sets only once it is done.
 apply reclbl-free.patch "${gv}/lib/common/shapes.c" 78370a37daef0003c4a00bd303b744f811dd240668fee57e3e7d6b06321aa82c \
@@ -217,6 +238,26 @@ edit "${fdp_layout}" 's/^  if (fdpLayout(g) != 0) {$/& PSinputscale = save_scale
 # there: a seventh is a return these edits do not know.
 [ "$(grep -c 'return NULL;\|return -1;\|return r;' "${fdp_layout}")" = 6 ] || {
   echo "lib/fdpgen/layout.c: a return the fdp fix does not know" >&2
+  exit 1
+}
+
+# fdp works on a graph it derives from the one it is given, and decided three
+# things by comparing the addresses of that graph's nodes: which end of a
+# derived edge is its tail, the same for the edge to a port, and the direction
+# the ports of an edge are laid around a node. So the same graph was drawn two
+# ways, by where the allocator had put those nodes, which is what the process
+# did before. Each node of the derived graph is numbered as it is made
+# (ND_id): the three comparisons are of those numbers.
+edit "${fdp_layout}" 's/^      if (hd > tl)$/      if (ND_id(hd) > ND_id(tl))/' \
+  '^      if (ND_id(hd) > ND_id(tl))$' "the tail of a derived edge"
+edit "${fdp_layout}" 's/^        if (dn > m)$/        if (ND_id(dn) > ND_id(m))/' \
+  '^        if (ND_id(dn) > ND_id(m))$' "the tail of the edge to a port"
+edit "${fdp_layout}" 's/^  if (n < other) {$/  if (ND_id(n) < ND_id(other)) {/' \
+  '^  if (ND_id(n) < ND_id(other)) {$' "the direction of an edge's ports"
+# A node made without its number would compare as 0: there are three places
+# that make one, each numbering it on the line after.
+[ "$(grep -c 'ND_id(dn) = id++;' "${fdp_layout}")" = 3 ] && [ "$(grep -c 'mkDeriveNode(dg, ' "${fdp_layout}")" = 3 ] || {
+  echo "lib/fdpgen/layout.c: a derived node the fdp fix does not know is numbered" >&2
   exit 1
 }
 

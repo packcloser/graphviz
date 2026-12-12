@@ -1,0 +1,24 @@
+--- lib/dotgen/mincross.c
++++ lib/dotgen/mincross.c
+@@ -1141,11 +1141,20 @@
+              __LINE__, agnameof(g), agnameof(n), r, i);
+     return -1;
+   }
++  // packcloser: a rank that is full takes no node. The room of a rank is
++  // counted before the nodes are put in it, and a graph whose clusters overlap
++  // can give a rank more nodes than were counted: the node was written past
++  // the end of the rank, and an assertion stopped the process after that.
++  // The layout fails instead, as it does for the conditions below.
++  if (i >= GD_rank(g)[r].an) {
++    agerrorf("install_in_rank, line %d: %s %s rank %d is full (%d of %d)\n",
++             __LINE__, agnameof(g), agnameof(n), r, i, GD_rank(g)[r].an);
++    return -1;
++  }
+ 
+   GD_rank(g)[r].v[i] = n;
+   ND_order(n) = i;
+   GD_rank(g)[r].n++;
+-  assert(GD_rank(g)[r].n <= GD_rank(g)[r].an);
+ #ifdef DEBUG
+   {
+     node_t *v;

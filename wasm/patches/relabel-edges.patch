@@ -1,0 +1,31 @@
+--- lib/cgraph/edge.c
++++ lib/cgraph/edge.c
+@@ -151,6 +151,28 @@
+   void *x UNUSED = dtdelete(d, e);
+   assert(x);
+   *set = dtextract(d);
++}
++
++// packcloser: for agrelabel_node (lib/cgraph/node.c). In graph g, the edges of
++// n are taken out of, or put back into, the sets that are keyed by n's ID:
++// for an edge out of n, the set of edges into its head; for an edge into n,
++// the set of edges out of its tail. A loop is in both, each once. n's own
++// sets by sequence, which this walks, do not move.
++void agrelabel_edges(Agraph_t *g, Agnode_t *n, bool take) {
++  for (Agedge_t *e = agfstout(g, n); e != NULL; e = agnxtout(g, e)) {
++    Agsubnode_t *const sn = agsubrep(g, aghead(e));
++    if (take)
++      del(g->e_id, &sn->in_id, AGOUT2IN(e));
++    else
++      ins(g->e_id, &sn->in_id, AGOUT2IN(e));
++  }
++  for (Agedge_t *e = agfstin(g, n); e != NULL; e = agnxtin(g, e)) {
++    Agsubnode_t *const sn = agsubrep(g, agtail(e));
++    if (take)
++      del(g->e_id, &sn->out_id, AGIN2OUT(e));
++    else
++      ins(g->e_id, &sn->out_id, AGIN2OUT(e));
++  }
+ }
+ 
+ static void installedge(Agraph_t *g, Agedge_t *e) {

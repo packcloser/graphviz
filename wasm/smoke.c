@@ -1,8 +1,19 @@
 /* A program linked against libgraphviz.a, for wasm/smoke.sh: it reads one
  * graph from its standard input, lays it out with the dot engine and writes
- * it in the plain format, after a first line naming the Graphviz it is. */
+ * it in the plain format, after a first line naming the Graphviz it is.
+ * Before that, with no layout, it renames a node a subgraph has, among other
+ * nodes with the same neighbours, deletes edges and closes the graph:
+ * Graphviz's own agrelabel_node left the subgraph holding the node under its
+ * old ID and its neighbours holding its edges where that ID had put them, and
+ * agclose and agdeledge asserted. And it lays out a graph whose
+ * clusters overlap, which gave a rank of dot's more nodes than it had room
+ * for: the layout fails with an error and the program goes on, where an
+ * assertion stopped it. And it lays one graph out with fdp forty times, the
+ * heap left with other holes before each: fdp ordered things by the addresses
+ * of its nodes, and drew the graph two ways. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "gvc.h"
 #include "gvplugin.h"
@@ -20,10 +31,185 @@ static lt_symlist_t builtins[] = {
     {0, 0},
 };
 
+static int renamed_in_a_subgraph(void) {
+  /* x -> a..f -> y, every edge named, c and its edges in a subgraph, and a
+   * loop on c: c is one of several ends in x's edges out and in y's edges in,
+   * which are ordered by the ID of the node at the other end. An ID is the
+   * address of the name and the nodes are named first, in order, so c is in
+   * the middle of both, and a new name, made later, takes it to the end. */
+  Agraph_t *graph = agmemread(
+      "digraph { x; a; b; c; d; e; f; y;"
+      " x -> a [key=xa]; x -> b [key=xb]; x -> d [key=xd]; x -> e [key=xe];"
+      " x -> f [key=xf];"
+      " a -> y [key=ay]; b -> y [key=by]; d -> y [key=dy]; e -> y [key=ey];"
+      " f -> y [key=fy];"
+      " subgraph s { x -> c [key=xc]; c -> y [key=cy]; c -> c [key=cc]; g } }");
+  if (graph == NULL) {
+    fputs("rename: no graph read\n", stderr);
+    return 1;
+  }
+  Agraph_t *sub = agsubg(graph, "s", 0);
+  Agnode_t *node = agnode(graph, "c", 0);
+  Agnode_t *x = agnode(graph, "x", 0);
+  Agnode_t *y = agnode(graph, "y", 0);
+  if (sub == NULL || node == NULL || x == NULL || y == NULL) {
+    fputs("rename: the graph is not the one written\n", stderr);
+    return 1;
+  }
+  /* Twice: the second rename starts from where the first left the sets. */
+  static char *const names[] = {"renamed", "again"};
+  for (size_t round = 0; round < sizeof(names) / sizeof(names[0]); round++) {
+    char *const name = names[round];
+    if (agrelabel_node(node, name) != 0) {
+      fputs("rename: agrelabel_node failed\n", stderr);
+      return 1;
+    }
+    if (agnode(graph, name, 0) != node || agnode(sub, name, 0) != node ||
+        agnode(graph, "c", 0) != NULL || agnode(sub, "c", 0) != NULL ||
+        agnode(sub, "g", 0) == NULL || agnnodes(sub) != 4 ||
+        agnnodes(graph) != 9) {
+      fputs("rename: the node is not under its new name alone, in the graph "
+            "and in the subgraph\n",
+            stderr);
+      return 1;
+    }
+    /* Every edge is found between its two ends, by its ends alone and by its
+     * name, in the graph, and c's in the subgraph too. */
+    static const char ends[] = "abdef";
+    for (size_t k = 0; ends[k] != '\0'; k++) {
+      char end[] = {ends[k], '\0'};
+      char out[] = {'x', ends[k], '\0'};
+      char in[] = {ends[k], 'y', '\0'};
+      Agnode_t *other = agnode(graph, end, 0);
+      if (other == NULL || agedge(graph, x, other, NULL, 0) == NULL ||
+          agedge(graph, x, other, out, 0) == NULL ||
+          agedge(graph, other, y, NULL, 0) == NULL ||
+          agedge(graph, other, y, in, 0) == NULL) {
+        fprintf(stderr, "rename: an edge of %s is not found any more\n", end);
+        return 1;
+      }
+    }
+    if (agedge(graph, x, node, "xc", 0) == NULL ||
+        agedge(graph, node, y, "cy", 0) == NULL ||
+        agedge(graph, node, node, "cc", 0) == NULL ||
+        agedge(sub, x, node, "xc", 0) == NULL ||
+        agedge(sub, node, y, "cy", 0) == NULL ||
+        agedge(sub, node, node, "cc", 0) == NULL ||
+        agdegree(graph, node, 1, 1) != 4 || agdegree(sub, node, 1, 1) != 4 ||
+        agdegree(graph, x, 0, 1) != 6 || agdegree(graph, y, 1, 0) != 6 ||
+        agnedges(graph) != 13 || agnedges(sub) != 3) {
+      fputs("rename: an edge of the renamed node is not found any more\n",
+            stderr);
+      return 1;
+    }
+  }
+  /* What asserted: an edge deleted from a set the rename had left out of
+   * order, and the graph closed. */
+  for (Agedge_t *e = agfstout(graph, x), *next; e != NULL; e = next) {
+    next = agnxtout(graph, e);
+    if (agdeledge(graph, e) != 0) {
+      fputs("rename: an edge was not deleted\n", stderr);
+      return 1;
+    }
+  }
+  if (agnedges(graph) != 7 || agnedges(sub) != 2) {
+    fputs("rename: not the edges that are left\n", stderr);
+    return 1;
+  }
+  if (agclose(graph) != 0) {
+    fputs("rename: the graph did not close\n", stderr);
+    return 1;
+  }
+  return 0;
+}
+
+/* dot reports a layout it gives up through agerr, as it does its other
+ * errors, and gvLayout returns 0 whatever dot did: the count of errors is
+ * where the failure is read. */
+static int a_rank_too_full(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph G274 {"
+      " n0 [shape=box]; n1 [shape=record label=\"{a1|b|{c|d}}\"]; n2; n3; n4;"
+      " n5 [shape=box];"
+      " n2 -> n0;"
+      " subgraph cluster_4_5 { n4; n5; }"
+      " subgraph cluster_0_2 { n0; n2; }"
+      " subgraph cluster_0_1 { n0; n1; }"
+      " n4 -> n5; n1 -> n4;"
+      " subgraph cluster_4_3 { n4; n3; }"
+      " n3 -> n5;"
+      " { rank=same; n0 -> n5 [label=\"flat\"]; }"
+      " n3 -> n4; }");
+  if (graph == NULL) {
+    fputs("full rank: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  if (agreseterrors() == 0) {
+    fputs("full rank: dot reported no error\n", stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
+/* The holes are of the sizes Graphviz asks for a node, a name and an edge,
+ * so that the next graph's are put in them, in another order each time. With
+ * fdp as Graphviz has it, the second layout is not the first. */
+static int fdp_whatever_the_heap(GVC_t *gvc) {
+  char *first = NULL;
+  unsigned seed = 12345;
+  for (int run = 0; run < 40; run++) {
+    void *held[40];
+    for (int k = 0; k < run; k++) {
+      seed = seed * 1103515245u + 12345u;
+      held[k] = malloc(8 + (seed >> 16) % 72);
+    }
+    for (int k = 0; k < run; k += 2) {
+      free(held[k]);
+    }
+    Agraph_t *graph = agmemread(
+        "digraph G105 { n0; n1; n2; n3 [shape=box]; n0 -> n2;"
+        " { rank=same; n2 -> n2 [label=\"flat\"]; }"
+        " subgraph cluster_0_3 { n0; n3; }"
+        " n2 -> n3; n1 -> n2; n0 -> n1; n3 -> n1; }");
+    char *data = NULL;
+    size_t length = 0;
+    if (graph == NULL || gvLayout(gvc, graph, "fdp") != 0 ||
+        gvRenderData(gvc, graph, "plain", &data, &length) != 0) {
+      fputs("fdp: no layout\n", stderr);
+      return 1;
+    }
+    if (first == NULL) {
+      first = strdup(data);
+    } else if (strcmp(first, data) != 0) {
+      fprintf(stderr, "fdp: layout %d of one graph is not the first:\n%s%s",
+              run + 1, first, data);
+      return 1;
+    }
+    gvFreeRenderData(data);
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    for (int k = 1; k < run; k += 2) {
+      free(held[k]);
+    }
+  }
+  free(first);
+  return 0;
+}
+
 int main(void) {
+  if (renamed_in_a_subgraph() != 0) {
+    return 1;
+  }
   GVC_t *gvc = gvContextPlugins(builtins, 0);
   if (gvc == NULL) {
     fputs("no context\n", stderr);
+    return 1;
+  }
+  if (a_rank_too_full(gvc) != 0 || fdp_whatever_the_heap(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

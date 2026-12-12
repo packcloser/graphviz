@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Require the wasm library to link into a program, as its BUILD record says
-# a program is linked against it, and that program to read a graph, lay it
-# out and write it, under wasmtime.
+# a program is linked against it, and that program to rename a node a
+# subgraph has and close the graph, to get an error from dot for a graph that
+# fills a rank past its room, to get one drawing from fdp for one graph
+# wherever the allocator puts it, then to read a graph, lay it out and write
+# it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
 # The link is half the check: it takes no --import-undefined, so a source
 # missing from the library stops it with the symbol's name. With a version,
@@ -38,7 +41,16 @@ echo "linked: $(wc -c < "${work}/smoke.wasm" | tr -d ' ') bytes"
 cat > "${work}/fixture.dot" <<'GRAPH'
 digraph G { a -> b; b -> c [label="x"]; subgraph cluster_0 { c; d } n [label=<<b>h</b>>] }
 GRAPH
-wasmtime run -C cache=n "${work}/smoke.wasm" < "${work}/fixture.dot" > "${work}/got.plain"
+wasmtime run -C cache=n "${work}/smoke.wasm" < "${work}/fixture.dot" > "${work}/got.plain" 2> "${work}/got.err" || {
+  cat "${work}/got.err" >&2
+  echo "the program failed" >&2
+  exit 1
+}
+grep -q '^Error: install_in_rank, .* is full' "${work}/got.err" || {
+  cat "${work}/got.err" >&2
+  echo "the program: dot did not say the rank was full" >&2
+  exit 1
+}
 
 said=$(head -n 1 "${work}/got.plain")
 echo "${said}"
@@ -56,4 +68,7 @@ if [ "${nodes}" != 5 ] || ! tail -n 1 "${work}/got.plain" | grep -qx stop; then
   cat "${work}/got.plain" >&2
   exit 1
 fi
+echo "agrelabel_node: a node a subgraph has is renamed in both, every edge is found, and the graph closes"
+echo "the dot engine: a rank filled past its room is an error, and the next layout runs"
+echo "the fdp engine: one graph, forty heaps, one drawing"
 echo "the dot engine: 5 nodes laid out"
