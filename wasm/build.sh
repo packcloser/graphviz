@@ -261,6 +261,13 @@ edit "${fdp_layout}" 's/^  if (n < other) {$/  if (ND_id(n) < ND_id(other)) {/' 
   exit 1
 }
 
+# dot's clean-up frees the label of a graph that is not a root and leaves the
+# pointer; graph_cleanup, which gvFreeLayout runs next, frees what the pointer
+# says. That is a subgraph laid out by itself with a label of its own: freed
+# twice, and the allocator's lists with it. The pointer is cleared.
+edit "${gv}/lib/dotgen/dotinit.c" 's/^\tfree_label (GD_label(g));$/& GD_label(g) = NULL;/' \
+  'free_label (GD_label(g)); GD_label(g) = NULL;$' "dot_cleanup_graph's freeing of a label"
+
 # Built without a triangulation library, remove_overlap is a stand-in that
 # reports an error whatever it is given, and sfdp calls it at the end of
 # every layout: it reports when it is given sizes, which is when it was asked
