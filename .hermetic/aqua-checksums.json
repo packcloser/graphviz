@@ -21,28 +21,28 @@
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/bytecodealliance/wasmtime/v51.0.0/wasmtime-v51.0.0-aarch64-linux.tar.xz",
-      "checksum": "A263F34AEFAD1B24BA4D9CA635DDFEA415F4ACFE3F3F1BB6D4525C34FC6A7397",
+      "id": "github_release/github.com/bytecodealliance/wasmtime/v51.0.1/wasmtime-v51.0.1-aarch64-linux.tar.xz",
+      "checksum": "84646ECD42823FB3CBEC4479D0C0C629F0E99BF441A73E3BBEE0366658CA729A",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/bytecodealliance/wasmtime/v51.0.0/wasmtime-v51.0.0-aarch64-macos.tar.xz",
-      "checksum": "61DD882B44BCF854B301518781F407B9F6DB4C6BD157A55F8F44B1F1357F93DC",
+      "id": "github_release/github.com/bytecodealliance/wasmtime/v51.0.1/wasmtime-v51.0.1-aarch64-macos.tar.xz",
+      "checksum": "6F6DE2EDCC20725A531ECD148E33E6EC548EB498D99AAF9040829E2C54738790",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/bytecodealliance/wasmtime/v51.0.0/wasmtime-v51.0.0-aarch64-windows.zip",
-      "checksum": "6F59FEA3E69543A24E95ED97DE12B1EC3C693E58B261E660AE545C1187254CB9",
+      "id": "github_release/github.com/bytecodealliance/wasmtime/v51.0.1/wasmtime-v51.0.1-aarch64-windows.zip",
+      "checksum": "7E9E32B85607CDBF6A67837B3326F4C9B86388B415C3F2EE6E704100B3ACD948",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/bytecodealliance/wasmtime/v51.0.0/wasmtime-v51.0.0-x86_64-linux.tar.xz",
-      "checksum": "A18020674FAC4107F329BC9ED720EA9C88E4B30A61E8A527787BCCE051123D32",
+      "id": "github_release/github.com/bytecodealliance/wasmtime/v51.0.1/wasmtime-v51.0.1-x86_64-linux.tar.xz",
+      "checksum": "8C811009AB8A6EB455848DB88DE26B4F907FDA6369327EB8F836E2C1C05F48F8",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/bytecodealliance/wasmtime/v51.0.0/wasmtime-v51.0.0-x86_64-windows.zip",
-      "checksum": "D2F5853A1CDED9B1256B45CD57686B6855E69049EF07FD4AD78FEB78DFA3AADA",
+      "id": "github_release/github.com/bytecodealliance/wasmtime/v51.0.1/wasmtime-v51.0.1-x86_64-windows.zip",
+      "checksum": "061DA7DBBE4DDBA72B531E9B7B151E43DFB9136A45E1DA440843937F37E2FEC5",
       "algorithm": "sha256"
     },
     {
@@ -371,8 +371,8 @@
       "algorithm": "sha256"
     },
     {
-      "id": "registries/github_content/github.com/aquaproj/aqua-registry/v4.596.0/registry.yaml",
-      "checksum": "6BA12426C6B8A03CDF60963E23BD6782DC660B68DDF4CCCC072B3F973D0DC4B3",
+      "id": "registries/github_content/github.com/aquaproj/aqua-registry/v4.599.0/registry.yaml",
+      "checksum": "60B03E1C70778C1DA33C48F4E2BC73FC8B23AC3BC8CCF33FD2F6EF1411B202DB",
       "algorithm": "sha256"
     }
   ]
