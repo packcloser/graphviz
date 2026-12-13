@@ -12,10 +12,14 @@
  * heap left with other holes before each: fdp ordered things by the addresses
  * of its nodes, and drew the graph two ways. And it lays out two labelled
  * subgraphs of one root, each by itself, and frees them, eight times: dot
- * freed such a label and Graphviz freed it again. */
+ * freed such a label and Graphviz freed it again. And it lays out and frees
+ * four graphs a thousand times each, and requires the heap not to have
+ * grown: dot kept edges it had made to and from a cluster, and the matrices
+ * it orders flat edges with. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "gvc.h"
 #include "gvplugin.h"
@@ -230,6 +234,67 @@ static int labelled_subgraphs_laid_out(GVC_t *gvc) {
   return 0;
 }
 
+/* What dot kept of a layout after gvFreeLayout, a graph for each: what an
+ * edge into a cluster holds; an edge of a chain between a cluster and a node
+ * more than a rank away; a cluster's matrices of flat edges; the graph's own
+ * for every connected component but the last. The least of them is 16 bytes
+ * of the heap a rank, so each graph has enough of what leaked for the rounds
+ * to cost wasm's memory a 64 KiB page, and more. The heap is measured where
+ * it ends: after the rounds that let it settle, a library that keeps nothing
+ * moves that by nothing. */
+static int dot_keeps_nothing(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { subgraph cluster_x { d } a -> d; b -> d; c -> d }",
+      "digraph { subgraph cluster_x { d } a -> b -> d; a -> d; d -> y -> z;"
+      " d -> z }",
+      "digraph {"
+      " subgraph cluster_1 { { rank=same; a1 -> b1 } }"
+      " subgraph cluster_2 { { rank=same; a2 -> b2 } }"
+      " subgraph cluster_3 { { rank=same; a3 -> b3 } }"
+      " subgraph cluster_4 { { rank=same; a4 -> b4 } }"
+      " subgraph cluster_5 { { rank=same; a5 -> b5 } }"
+      " subgraph cluster_6 { { rank=same; a6 -> b6 } }"
+      " subgraph cluster_7 { { rank=same; a7 -> b7 } }"
+      " subgraph cluster_8 { { rank=same; a8 -> b8 } } }",
+      "digraph {"
+      " { rank=same; a1 -> b1 } { rank=same; a2 -> b2 }"
+      " { rank=same; a3 -> b3 } { rank=same; a4 -> b4 }"
+      " { rank=same; a5 -> b5 } { rank=same; a6 -> b6 }"
+      " { rank=same; a7 -> b7 } { rank=same; a8 -> b8 }"
+      " { rank=same; a9 -> b9 } }",
+  };
+  enum { settle = 20, rounds = 1000 };
+  for (size_t k = 0; k < sizeof graphs / sizeof graphs[0]; k++) {
+    Agraph_t *graph = agmemread(graphs[k]);
+    if (graph == NULL) {
+      fputs("dot keeps nothing: no graph read\n", stderr);
+      return 1;
+    }
+    const char *end = NULL;
+    for (int round = 0; round < settle + rounds; round++) {
+      if (round == settle) {
+        end = sbrk(0);
+      }
+      agreseterrors();
+      if (gvLayout(gvc, graph, "dot") != 0 || agreseterrors() != 0) {
+        fprintf(stderr, "dot keeps nothing: no layout of %s\n", graphs[k]);
+        return 1;
+      }
+      gvFreeLayout(gvc, graph);
+    }
+    const long grew = (long)((const char *)sbrk(0) - end);
+    if (grew != 0) {
+      fprintf(stderr,
+              "dot keeps nothing: the heap grew by %ld bytes over %d layouts "
+              "of %s\n",
+              grew, (int)rounds, graphs[k]);
+      return 1;
+    }
+    agclose(graph);
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0) {
     return 1;
@@ -240,7 +305,7 @@ int main(void) {
     return 1;
   }
   if (a_rank_too_full(gvc) != 0 || fdp_whatever_the_heap(gvc) != 0 ||
-      labelled_subgraphs_laid_out(gvc) != 0) {
+      labelled_subgraphs_laid_out(gvc) != 0 || dot_keeps_nothing(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

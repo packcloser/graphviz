@@ -268,6 +268,64 @@ edit "${fdp_layout}" 's/^  if (n < other) {$/  if (ND_id(n) < ND_id(other)) {/' 
 edit "${gv}/lib/dotgen/dotinit.c" 's/^\tfree_label (GD_label(g));$/& GD_label(g) = NULL;/' \
   'free_label (GD_label(g)); GD_label(g) = NULL;$' "dot_cleanup_graph's freeing of a label"
 
+# An edge between a cluster and a node outside it that spans more than one
+# rank is a chain of edges to the cluster's stand-in. map_path, which ends the
+# chain on the node the cluster really has, makes the new first or last edge
+# and took the old one off both its nodes without freeing it: 280 bytes (an
+# Agedgepair_t and its Agedgeinfo_t) a layout for each such edge. Its
+# original is given the new one, but another edge can still name the one
+# freed: class2.c gives an edge parallel to the original the same chain
+# without counting it (merge_chain, update_count false), so ED_count is 1 and
+# that edge's ED_to_virt is left on freed memory. It is never read there.
+# cgraph orders a node's edges by the node at their other end, then by
+# sequence, so interclexp meets the parallel edge next after the original, and
+# its mergeable branch writes that ED_to_virt before reading it. The free is
+# safe for as long as that holds, which is in code these edits do not touch:
+# the two files are the ones this was read in, by digest.
+for pinned in "c3bfc1fe9484da143f3d3f9f93eb4171e08b03303db4d632445b5583369d69af  ${gv}/lib/dotgen/cluster.c" \
+  "2240642dadd01c5f78809c34b6204b3db2a56a32d82349b87a23c49f77e9caf8  ${gv}/lib/dotgen/class2.c"; do
+  echo "${pinned}" | sha256sum -c - > /dev/null || {
+    echo "lib/dotgen/${pinned##*/}: not the file the frees in map_path were read against; read interclexp and class2 again for this Graphviz" >&2
+    exit 1
+  }
+done
+edit "${gv}/lib/dotgen/cluster.c" 's/^        delete_fast_edge(ve);$/& free(ve->base.data); free(ve);/' \
+  '^        delete_fast_edge(ve); free(ve->base.data); free(ve);$' "map_path's taking an edge of the chain off" 2
+# dot stands a cluster in for its nodes with one node a rank, and removes
+# those when it puts the cluster's own in: the edges out of one were freed
+# whole, the edges into one without what they hold (an Agedgeinfo_t, 184 bytes
+# under wasm32). That is an edge whose head is in a cluster its tail is not
+# in, a layout: freed as the edges out are.
+edit "${gv}/lib/dotgen/cluster.c" \
+  '/^    while ((e = ND_in(v).list\[0\])) {$/,/^    }$/s/^      delete_fast_edge(e);$/& free(e->base.data);/' \
+  '^      delete_fast_edge(e); free(e->base.data);$' "remove_rankleaders' freeing of the edges into a leader"
+# Four places in the file take an edge off, each freeing it now; a fifth is
+# one these fixes do not know.
+[ "$(grep -c 'delete_fast_edge(' "${gv}/lib/dotgen/cluster.c")" = 4 ] || {
+  echo "lib/dotgen/cluster.c: an edge taken off that the leak fix does not know" >&2
+  exit 1
+}
+
+# dot notes which nodes of a rank a flat edge orders in a matrix a rank, made
+# for the graph and for each cluster as its crossings are counted, and freed
+# for the graph alone: a cluster's stayed, 13 bytes and up a rank a layout.
+# Nothing reads a cluster's after its own crossings are counted (left2right,
+# for the graph mincross is given): it is freed there.
+edit "${gv}/lib/dotgen/mincross.c" \
+  's/^  int64_t nc = mincross(g, 2);$/& for (int r = GD_minrank(g); r <= GD_maxrank(g); r++) { free_matrix(GD_rank(g)[r].flat); GD_rank(g)[r].flat = NULL; }/' \
+  '^  int64_t nc = mincross(g, 2); for (int r = GD_minrank(g); r <= GD_maxrank(g); r++) { free_matrix(GD_rank(g)\[r\].flat); GD_rank(g)\[r\].flat = NULL; }$' \
+  "mincross_clust's counting of a cluster's crossings"
+# The graph's own is made anew for each of its connected components, over the
+# one the component before had: the same bytes for every component but the
+# last that has a flat edge in a rank. The one it replaces is freed; a rank
+# starts with none (allocate_ranks zeroes them).
+edit "${gv}/lib/dotgen/mincross.c" 's/^        GD_rank(g)\[r\].flat =$/        free_matrix(GD_rank(g)[r].flat); GD_rank(g)[r].flat =/' \
+  '^        free_matrix(GD_rank(g)\[r\].flat); GD_rank(g)\[r\].flat =$' "flat_breakcycles' making of a rank's matrix"
+[ "$(grep -c 'new_matrix(' "${gv}/lib/dotgen/mincross.c")" = 3 ] || {
+  echo "lib/dotgen/mincross.c: a matrix made where the leak fixes do not know" >&2
+  exit 1
+}
+
 # Built without a triangulation library, remove_overlap is a stand-in that
 # reports an error whatever it is given, and sfdp calls it at the end of
 # every layout: it reports when it is given sizes, which is when it was asked
