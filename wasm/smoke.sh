@@ -65,7 +65,7 @@ esac || {
   exit 1
 }
 nodes=$(grep -c '^node ' "${work}/got.plain")
-if [ "${nodes}" != 5 ] || ! tail -n 1 "${work}/got.plain" | grep -qx stop; then
+if [ "${nodes}" != 5 ] || [ "$(tail -n 1 "${work}/got.plain")" != stop ]; then
   echo "the program: expected 5 nodes and a closing stop:" >&2
   cat "${work}/got.plain" >&2
   exit 1

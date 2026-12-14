@@ -64,7 +64,7 @@ echo "dot -Tcanon: the expected text"
 
 "${dot}" -Tplain fixture.dot | tr -d '\r' > got.plain
 nodes=$(grep -c '^node ' got.plain)
-if [ "${nodes}" != 5 ] || ! tail -n 1 got.plain | grep -qx stop; then
+if [ "${nodes}" != 5 ] || [ "$(tail -n 1 got.plain)" != stop ]; then
   echo "dot -Tplain: expected 5 nodes and a closing stop:" >&2
   cat got.plain >&2
   exit 1
