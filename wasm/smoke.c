@@ -424,7 +424,8 @@ static int walked(Agraph_t *graph) {
 
 /* Two nodes put one before the other, and back: agnodebefore gave a node a
  * sequence number past the last one counted, the next call or the next node
- * made was given the same, and a graph's set keeps one node a number. */
+ * made was given the same, and a graph's set keeps one node a number. And a
+ * node put before itself, which moved it: the next node made asserted. */
 static int nodes_reordered_twice(void) {
   Agraph_t *graph =
       agmemread("digraph G { a; b; c; subgraph s { a; c; subgraph t { a } } }");
@@ -452,6 +453,12 @@ static int nodes_reordered_twice(void) {
       walked(graph) != 4 || agnnodes(graph) != 4) {
     fprintf(stderr, "reorder: %d nodes walked after one more is made, want 4\n",
             walked(graph));
+    return 1;
+  }
+  if (agnodebefore(a, a) != 0 || agnode(graph, "e", 1) == NULL ||
+      walked(graph) != 5 || agnnodes(graph) != 5) {
+    fprintf(stderr, "reorder: %d nodes walked and %d counted after a node is put before itself, want 5\n",
+            walked(graph), agnnodes(graph));
     return 1;
   }
   if (agclose(graph) != 0) {

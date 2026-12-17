@@ -194,6 +194,13 @@ edit "${gv}/lib/cgraph/node.c" \
   's/^\(		uint64_t seq = \)g->clos->seq\[AGNODE\] + 2;$/\1++g->clos->seq[AGNODE] + 1;/' \
   '^		uint64_t seq = ++g->clos->seq\[AGNODE\] + 1;$' \
   "agnodebefore's parking of the node it moves"
+# Given one node twice it went on to move the node before itself: the graph
+# then counted a node more than it walks, and the next agnode asserted. A node
+# is before itself where it is.
+edit "${gv}/lib/cgraph/node.c" \
+  's/^	if (AGSEQ(fst) > AGSEQ(snd)) return SUCCESS;$/	if (AGSEQ(fst) >= AGSEQ(snd)) return SUCCESS;/' \
+  '^	if (AGSEQ(fst) >= AGSEQ(snd)) return SUCCESS;$' \
+  "agnodebefore's test that there is nothing to move"
 
 # agcopyattr (lib/cgraph/attr.c) returns what the last attribute's copy
 # returned, and started from 1, its answer for a failure: that is what it
