@@ -213,7 +213,9 @@ edit "${gv}/lib/cgraph/attr.c" \
 # full, past its end, and asserted after: a graph whose clusters overlap can
 # give a rank more nodes than its room was counted for. The patch refuses the
 # node with an error, which build_ranks and mincross already pass up, so the
-# layout fails and the process goes on.
+# layout fails and the process goes on. It refuses a node of a rank the graph
+# does not have the same way, before the rank is read: Graphviz tests that
+# after it has written the node.
 apply rank-full.patch "${gv}/lib/dotgen/mincross.c" a2015f0f65950422645ced5a90a4f917c51ea174886435ba600080639b3697c6 \
   'packcloser: a rank that is full takes no node'
 

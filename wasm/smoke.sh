@@ -58,6 +58,12 @@ wasmtime run -C cache=n "${work}/smoke.wasm" < "${work}/fixture.dot" > "${work}/
   echo "the program: dot did not say, for each of the two graphs, that the rank was full" >&2
   exit 1
 }
+# Graphviz's own test, after the write, names neither the graph nor the node.
+grep -q '^Error: install_in_rank, line [0-9]*: [^ ]* [^ ]* rank [0-9]* not in rank range' "${work}/got.err" || {
+  cat "${work}/got.err" >&2
+  echo "the program: dot did not say, before reading it, that the rank was not one the cluster has" >&2
+  exit 1
+}
 grep -q '^Error: make_slots: .* has no room' "${work}/got.err" || {
   cat "${work}/got.err" >&2
   echo "the program: dot did not say the rank had no room" >&2
@@ -83,6 +89,7 @@ fi
 echo "cgraph: an edge taken into a subgraph brings its nodes, nodes reordered twice are all walked, and nothing to copy is no failure"
 echo "agrelabel_node: a node a subgraph has is renamed in both, every edge is found, and the graph closes"
 echo "the dot engine: a rank filled past its room, by the first component or a later one, is an error, and the next layout runs"
+echo "the dot engine: a node of a rank its cluster does not have is an error, before the rank is read"
 echo "the dot engine: a cluster's nodes moved into a rank with no room is an error too"
 echo "the fdp engine: one graph, forty heaps, one drawing"
 echo "the sfdp engine and neato's mode=hier: one graph, three layouts each, one drawing"

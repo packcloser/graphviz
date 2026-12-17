@@ -144,7 +144,9 @@ static int renamed_in_a_subgraph(void) {
  * errors, and gvLayout returns 0 whatever dot did: the count of errors is
  * where the failure is read. The first graph fills a rank of its one
  * connected component; in the second the rank is filled by a later
- * component, whose nodes start further into the rank's room. */
+ * component, whose nodes start further into the rank's room. The third
+ * gives a cluster a node of a rank the cluster does not have: dot read its
+ * array of ranks past the end. */
 static int a_rank_too_full(GVC_t *gvc) {
   static const char *const graphs[] = {
       "digraph G274 {"
@@ -170,7 +172,12 @@ static int a_rank_too_full(GVC_t *gvc) {
       " { rank=same; c1_0 -> c1_2 [label=\"f\"]; }"
       " c1_2 -> c1_2 [label=\"e\"];"
       " c2_0 -> c2_1; c2_1 -> c2_2; c2_1 -> c2_3; c2_0 -> c2_4;"
-      " { rank=same; c2_1 -> c2_4 [label=\"f\"]; c2_4 -> c2_1; } }",
+      " { rank=same; c2_1 -> c2_4 [label=\"f\"]; c2_4 -> c2_1; } }",      "digraph G82 { rankdir=BT; n0; n1; n2; subgraph cluster_2 { }"
+      " subgraph cluster_0 { n0; subgraph cluster_1 { label=\"C1\"; n1;"
+      " n2; { rank=sink; n2; n1; n2 -> n1; } } } { rank=same; n1; n2;"
+      " n1 -> n2; n2 -> n1; } n1 -> n2; n2 -> n1; n0 -> n2; n2 -> n0"
+      " [sametail=t1]; n1 -> n0 [minlen=0]; n0 -> n2; n0 -> n2"
+      " [label=\"L6\", minlen=3]; n1 -> n2; }",
   };
   for (size_t i = 0; i < sizeof(graphs) / sizeof(graphs[0]); i++) {
     Agraph_t *graph = agmemread(graphs[i]);
