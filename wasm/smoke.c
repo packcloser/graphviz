@@ -131,9 +131,11 @@ static int renamed_in_a_subgraph(void) {
 
 /* dot reports a layout it gives up through agerr, as it does its other
  * errors, and gvLayout returns 0 whatever dot did: the count of errors is
- * where the failure is read. */
+ * where the failure is read. The first graph fills a rank of its one
+ * connected component; in the second the rank is filled by a later
+ * component, whose nodes start further into the rank's room. */
 static int a_rank_too_full(GVC_t *gvc) {
-  Agraph_t *graph = agmemread(
+  static const char *const graphs[] = {
       "digraph G274 {"
       " n0 [shape=box]; n1 [shape=record label=\"{a1|b|{c|d}}\"]; n2; n3; n4;"
       " n5 [shape=box];"
@@ -145,19 +147,35 @@ static int a_rank_too_full(GVC_t *gvc) {
       " subgraph cluster_4_3 { n4; n3; }"
       " n3 -> n5;"
       " { rank=same; n0 -> n5 [label=\"flat\"]; }"
-      " n3 -> n4; }");
-  if (graph == NULL) {
-    fputs("full rank: no graph read\n", stderr);
-    return 1;
+      " n3 -> n4; }",
+      "digraph F105 { rankdir=LR;"
+      " subgraph cluster_0 { c0_4; c0_2; c0_5; c0_1; c0_3;"
+      " { rank=same; c0_4 -> c0_2; } }"
+      " c0_0 -> c0_1; c0_2 -> c0_0; c0_0 -> c0_3; c0_4 -> c0_0; c0_5 -> c0_0;"
+      " { rank=same; c0_2 -> c0_4; c0_2 -> c0_5; }"
+      " c0_1 -> c0_2; c0_0 -> c0_0;"
+      " subgraph cluster_1 { c1_0; c1_1; }"
+      " c1_0 -> c1_1; c1_1 -> c1_2;"
+      " { rank=same; c1_0 -> c1_2 [label=\"f\"]; }"
+      " c1_2 -> c1_2 [label=\"e\"];"
+      " c2_0 -> c2_1; c2_1 -> c2_2; c2_1 -> c2_3; c2_0 -> c2_4;"
+      " { rank=same; c2_1 -> c2_4 [label=\"f\"]; c2_4 -> c2_1; } }",
+  };
+  for (size_t i = 0; i < sizeof(graphs) / sizeof(graphs[0]); i++) {
+    Agraph_t *graph = agmemread(graphs[i]);
+    if (graph == NULL) {
+      fprintf(stderr, "full rank, graph %zu: no graph read\n", i);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    if (agreseterrors() == 0) {
+      fprintf(stderr, "full rank, graph %zu: dot reported no error\n", i);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
   }
-  agreseterrors();
-  gvLayout(gvc, graph, "dot");
-  if (agreseterrors() == 0) {
-    fputs("full rank: dot reported no error\n", stderr);
-    return 1;
-  }
-  gvFreeLayout(gvc, graph);
-  agclose(graph);
   return 0;
 }
 

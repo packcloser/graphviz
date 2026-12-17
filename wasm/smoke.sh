@@ -48,9 +48,9 @@ wasmtime run -C cache=n "${work}/smoke.wasm" < "${work}/fixture.dot" > "${work}/
   echo "the program failed" >&2
   exit 1
 }
-grep -q '^Error: install_in_rank, .* is full' "${work}/got.err" || {
+[ "$(grep -c '^Error: install_in_rank, .* is full' "${work}/got.err")" = 2 ] || {
   cat "${work}/got.err" >&2
-  echo "the program: dot did not say the rank was full" >&2
+  echo "the program: dot did not say, for each of the two graphs, that the rank was full" >&2
   exit 1
 }
 
@@ -71,7 +71,7 @@ if [ "${nodes}" != 5 ] || [ "$(tail -n 1 "${work}/got.plain")" != stop ]; then
   exit 1
 fi
 echo "agrelabel_node: a node a subgraph has is renamed in both, every edge is found, and the graph closes"
-echo "the dot engine: a rank filled past its room is an error, and the next layout runs"
+echo "the dot engine: a rank filled past its room, by the first component or a later one, is an error, and the next layout runs"
 echo "the fdp engine: one graph, forty heaps, one drawing"
 echo "the dot engine: two labelled subgraphs of one root laid out and freed, eight times over"
 echo "the dot engine: four graphs laid out and freed a thousand times each, and the heap has not grown"
