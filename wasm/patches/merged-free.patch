@@ -1,0 +1,88 @@
+--- lib/dotgen/conc.c
++++ lib/dotgen/conc.c
+@@ -68,6 +68,56 @@
+     return samedir(e, f) && portcmp(ED_head_port(e), ED_head_port(f)) == 0;
+   }
+   return false;
++}
++
++// packcloser: what mergevirtual takes out of the graph is not freed with the
++// rest of the layout, which finds nodes by the graph's list and edges by
++// their nodes, and cannot be freed here: an edge taken out is still what
++// ED_to_virt of another names. They are kept with the root, for dot_cleanup.
++typedef struct {
++  Agrec_t header;
++  node_t **nodes;
++  size_t n_nodes;
++  edge_t **edges;
++  size_t n_edges;
++} merged_t;
++
++static merged_t *merged_of(graph_t *g) {
++  return (merged_t *)agbindrec(dot_root(g), "packcloser_merged",
++                               sizeof(merged_t), false);
++}
++
++static void merged_edge(graph_t *g, edge_t *e) {
++  merged_t *const m = merged_of(g);
++  m->edges = gv_recalloc(m->edges, m->n_edges, m->n_edges + 1, sizeof(edge_t *));
++  m->edges[m->n_edges++] = e;
++  delete_fast_edge(e);
++}
++
++static void merged_node(graph_t *g, node_t *n) {
++  merged_t *const m = merged_of(g);
++  m->nodes = gv_recalloc(m->nodes, m->n_nodes, m->n_nodes + 1, sizeof(node_t *));
++  m->nodes[m->n_nodes++] = n;
++  delete_fast_node(g, n);
++}
++
++void dot_free_merged(graph_t *g) {
++  merged_t *const m = (merged_t *)aggetrec(g, "packcloser_merged", 0);
++  if (m == NULL)
++    return;
++  for (size_t i = 0; i < m->n_edges; i++) {
++    free(m->edges[i]->base.data);
++    free(m->edges[i]);
++  }
++  for (size_t i = 0; i < m->n_nodes; i++) {
++    free(ND_in(m->nodes[i]).list);
++    free(ND_out(m->nodes[i]).list);
++    free(m->nodes[i]->base.data);
++    free(m->nodes[i]);
++  }
++  free(m->edges);
++  free(m->nodes);
++  agdelrec(g, "packcloser_merged");
+ }
+ 
+ static void mergevirtual(graph_t *g, int r, int lpos, int rpos, int dir) {
+@@ -88,9 +138,9 @@
+           f = virtual_edge(left, aghead(e), e);
+         while ((e0 = ND_in(right).list[0])) {
+           merge_oneway(e0, f);
+-          delete_fast_edge(e0);
++          merged_edge(g, e0);
+         }
+-        delete_fast_edge(e);
++        merged_edge(g, e);
+       }
+     } else {
+       while ((e = ND_in(right).list[0])) {
+@@ -101,13 +151,13 @@
+           f = virtual_edge(agtail(e), left, e);
+         while ((e0 = ND_out(right).list[0])) {
+           merge_oneway(e0, f);
+-          delete_fast_edge(e0);
++          merged_edge(g, e0);
+         }
+-        delete_fast_edge(e);
++        merged_edge(g, e);
+       }
+     }
+     assert(ND_in(right).size + ND_out(right).size == 0);
+-    delete_fast_node(g, right);
++    merged_node(g, right);
+   }
+   k = lpos + 1;
+   for (int i = rpos + 1; i < GD_rank(g)[r].n; ++i) {

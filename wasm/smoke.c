@@ -13,9 +13,10 @@
  * of its nodes, and drew the graph two ways. And it lays out two labelled
  * subgraphs of one root, each by itself, and frees them, eight times: dot
  * freed such a label and Graphviz freed it again. And it lays out and frees
- * four graphs a thousand times each, and requires the heap not to have
+ * five graphs a thousand times each, and requires the heap not to have
  * grown: dot kept edges it had made to and from a cluster, and the matrices
- * it orders flat edges with. */
+ * it orders flat edges with, and the subgraph newrank's filling nodes
+ * are in. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -237,7 +238,8 @@ static int labelled_subgraphs_laid_out(GVC_t *gvc) {
 /* What dot kept of a layout after gvFreeLayout, a graph for each: what an
  * edge into a cluster holds; an edge of a chain between a cluster and a node
  * more than a rank away; a cluster's matrices of flat edges; the graph's own
- * for every connected component but the last. The least of them is 16 bytes
+ * for every connected component but the last; the subgraph of the nodes
+ * newrank fills a cluster's ranks with. The least of them is 16 bytes
  * of the heap a rank, so each graph has enough of what leaked for the rounds
  * to cost wasm's memory a 64 KiB page, and more. The heap is measured where
  * it ends: after the rounds that let it settle, a library that keeps nothing
@@ -262,6 +264,11 @@ static int dot_keeps_nothing(GVC_t *gvc) {
       " { rank=same; a5 -> b5 } { rank=same; a6 -> b6 }"
       " { rank=same; a7 -> b7 } { rank=same; a8 -> b8 }"
       " { rank=same; a9 -> b9 } }",
+      "digraph { newrank=true;"
+      " subgraph cluster_0 { n0; n2; n2 -> n3 [minlen=2]; }"
+      " subgraph cluster_1 { label=\"C1\"; n1; n3; }"
+      " n4 -> n2 [tailport=e]; n4 -> n0; n1 -> n0 [xlabel=\"X2\"]; n0 -> n4;"
+      " n3 -> n4; }",
   };
   enum { settle = 20, rounds = 1000 };
   for (size_t k = 0; k < sizeof graphs / sizeof graphs[0]; k++) {
