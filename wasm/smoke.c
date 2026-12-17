@@ -6,8 +6,9 @@
  * Graphviz's own agrelabel_node left the subgraph holding the node under its
  * old ID and its neighbours holding its edges where that ID had put them, and
  * agclose and agdeledge asserted. And it takes a root's edge into a subgraph
- * that lacks one of its nodes: Graphviz wrote through a null pointer. And it
- * lays out a graph whose
+ * that lacks one of its nodes, and puts two nodes one before the other and
+ * back: Graphviz wrote through a null pointer, and lost a node. And it lays
+ * out a graph whose
  * clusters overlap, which gave a rank of dot's more nodes than it had room
  * for: the layout fails with an error and the program goes on, where an
  * assertion stopped it. And it lays one graph out with fdp forty times, the
@@ -338,8 +339,57 @@ static int an_edge_taken_into_a_subgraph(void) {
   return 0;
 }
 
+/* walked <graph>: the nodes agfstnode and agnxtnode give. */
+static int walked(Agraph_t *graph) {
+  int count = 0;
+  for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+    count++;
+  }
+  return count;
+}
+
+/* Two nodes put one before the other, and back: agnodebefore gave a node a
+ * sequence number past the last one counted, the next call or the next node
+ * made was given the same, and a graph's set keeps one node a number. */
+static int nodes_reordered_twice(void) {
+  Agraph_t *graph =
+      agmemread("digraph G { a; b; c; subgraph s { a; c; subgraph t { a } } }");
+  if (graph == NULL) {
+    fputs("reorder: no graph read\n", stderr);
+    return 1;
+  }
+  Agraph_t *sub = agsubg(graph, "s", 0);
+  Agnode_t *a = agnode(graph, "a", 0);
+  Agnode_t *b = agnode(graph, "b", 0);
+  if (sub == NULL || a == NULL || b == NULL) {
+    fputs("reorder: not the graph that was written\n", stderr);
+    return 1;
+  }
+  if (agnodebefore(a, b) != 0 || agnodebefore(b, a) != 0) {
+    fputs("reorder: agnodebefore failed\n", stderr);
+    return 1;
+  }
+  if (walked(graph) != 3 || walked(sub) != 2) {
+    fprintf(stderr, "reorder: %d nodes walked in the root and %d in s, want 3 and 2\n",
+            walked(graph), walked(sub));
+    return 1;
+  }
+  if (agnodebefore(a, b) != 0 || agnode(graph, "d", 1) == NULL ||
+      walked(graph) != 4 || agnnodes(graph) != 4) {
+    fprintf(stderr, "reorder: %d nodes walked after one more is made, want 4\n",
+            walked(graph));
+    return 1;
+  }
+  if (agclose(graph) != 0) {
+    fputs("reorder: the graph did not close\n", stderr);
+    return 1;
+  }
+  return 0;
+}
+
 int main(void) {
-  if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0) {
+  if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
+      nodes_reordered_twice() != 0) {
     return 1;
   }
   GVC_t *gvc = gvContextPlugins(builtins, 0);

@@ -185,6 +185,16 @@ edit "${gv}/lib/cgraph/edge.c" \
   '^  (void)agsubnode(g, agtail(e), 1); (void)agsubnode(g, aghead(e), 1); installedge(g, e);$' \
   "subedge's putting of a root's edge into a subgraph"
 
+# agnodebefore (lib/cgraph/node.c) moves nodes one sequence number up, the
+# last of them past the last number given out, and left the count of numbers
+# given out where it was: the next node made, or the next call, got a number
+# a node already had, and a graph's set of nodes keeps one node a number.
+# The count is moved up by the one number the call uses.
+edit "${gv}/lib/cgraph/node.c" \
+  's/^\(		uint64_t seq = \)g->clos->seq\[AGNODE\] + 2;$/\1++g->clos->seq[AGNODE] + 1;/' \
+  '^		uint64_t seq = ++g->clos->seq\[AGNODE\] + 1;$' \
+  "agnodebefore's parking of the node it moves"
+
 # install_in_rank (lib/dotgen/mincross.c) put a node into a rank that was
 # full, past its end, and asserted after: a graph whose clusters overlap can
 # give a rank more nodes than its room was counted for. The patch refuses the
