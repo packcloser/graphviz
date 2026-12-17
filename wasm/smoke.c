@@ -15,8 +15,11 @@
  * heap left with other holes before each: fdp ordered things by the addresses
  * of its nodes, and drew the graph two ways. And it lays out two labelled
  * subgraphs of one root, each by itself, and frees them, eight times: dot
- * freed such a label and Graphviz freed it again. And it lays out and frees
- * seven graphs a thousand times each, and requires the heap not to have
+ * freed such a label and Graphviz freed it again. And it lays out graphs
+ * whose clusters share nodes, every freed block overwritten first: dot read
+ * a node through a cluster that had been left none in a rank, after the node
+ * was freed. And it lays out and frees seven graphs a thousand times each, and
+ * requires the heap not to have
  * grown: dot kept edges it had made to and from a cluster, and the matrices
  * it orders flat edges with, the subgraph newrank's filling nodes
  * are in, and what concentrate merges away. And it lays one graph out three
@@ -294,6 +297,76 @@ static int labelled_subgraphs_laid_out(GVC_t *gvc) {
   return 0;
 }
 
+/* smoke.sh links free through this: a block is overwritten before it is
+ * freed, so that what reads through a pointer to it afterwards reads this
+ * and not what the block still held. While freed_is_kept is set the block is
+ * not given back at all: the allocator hands a freed block out again, filled
+ * anew, to the next that asks for its size, and the read then finds that. */
+void __real_free(void *block);
+size_t malloc_usable_size(void *block);
+static int freed_is_kept;
+void __wrap_free(void *block) {
+  if (block != NULL) {
+    memset(block, 0xA5, malloc_usable_size(block));
+  }
+  if (!freed_is_kept) {
+    __real_free(block);
+  }
+}
+
+/* Clusters that share nodes: one takes them, and the other is left with a
+ * rank that has none of its own. dot took whatever stood first at that
+ * rank's place for the cluster's leader there, another cluster's stand-in
+ * among them, and read through it after it was freed: in the third graph the
+ * rank still holds one node, and it is a sibling's stand-in. Whether dot
+ * reports an error for such a graph is its own business: the layouts end,
+ * and the process goes on. */
+static int clusters_sharing_nodes_laid_out(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph F { n1 -> n5; n7 -> n5; n1 -> n6; n0 -> n4;"
+      " subgraph cluster_0 { n7; n1; n6; } subgraph cluster_1 { n4; n6; n5; }"
+      " subgraph cluster_2 { n6; n3; } subgraph cluster_3 { n2; n4; n5; }"
+      " { rank=same; n2 -> n7 [label=\"flat\"]; } }",
+      "graph G19 { concentrate=true; node [shape=record];"
+      " n0; n1; n2; n3; n4; n5; n6; n7;"
+      " subgraph cluster_1 { n0; n1; n2; n6; }"
+      " subgraph cluster_0 { n3; n4; n5; n7;"
+      " { rank=same; n4; n7; n3; n4 -- n7; }"
+      " n7 -- n5 [sametail=t1]; n7 -- n5 [constraint=false, minlen=3]; }"
+      " { rank=same; n1; n2; n1 -- n2; n2 -- n1; }"
+      " n7 -- n5 [minlen=0]; n5 -- n7; n1 -- n5; n4 -- n5 [weight=50];"
+      " n4 -- n5; n4 -- n5 [constraint=false]; n1 -- n5 [weight=0]; }",
+      "graph G316 { splines=ortho; n0; n1; n2; n3; n4; n5; n6; n7;"
+      " n8; subgraph cluster_0 { n2; n4; n8; subgraph cluster_4 { n7;"
+      " subgraph cluster_5 { n5; } } } subgraph cluster_6 { } subgraph"
+      " cluster_1 { label=\"C1\"; n0; n3; { rank=max; n0; n3; n0 -- n3;"
+      " } n3 -- n4; n3 -- n2; } subgraph cluster_2 { label=\"C2\"; n1;"
+      " subgraph cluster_3 { n6; } } { rank=same; n0; n7; } n3 -- n4;"
+      " n3 -- n4 [headport=e]; n8 -- n6 [tailport=w, minlen=0]; n5 --"
+      " n7 [minlen=3]; n5 -- n7 [headport=e]; n8 -- n6 [label=\"L6\"];"
+      " n0 -- n3 [xlabel=\"X7\"]; n5 -- n7 [constraint=false, minlen=3];"
+      " n8 -- n7; n5 -- n5; n3 -- n2 [tailport=w, minlen=2]; n3 -- n0;"
+      " n3 -- n0; n3 -- n0 [label=\"L15\"]; n7 -- n6 [label=\"L16\"]; n6"
+      " -- n7; n2 -- n4 [headport=e]; n0 -- n1; n8 -- n6; n4 -- n0; }",
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    Agraph_t *graph = agmemread(graphs[k]);
+    if (graph == NULL) {
+      fprintf(stderr, "shared nodes, graph %zu: no graph read\n", k);
+      return 1;
+    }
+    freed_is_kept = 1;
+    for (int round = 0; round < 3; round++) {
+      gvLayout(gvc, graph, "dot");
+      gvFreeLayout(gvc, graph);
+    }
+    freed_is_kept = 0;
+    agclose(graph);
+  }
+  agreseterrors();
+  return 0;
+}
+
 /* What dot kept of a layout after gvFreeLayout, a graph for each: what an
  * edge into a cluster holds; an edge of a chain between a cluster and a node
  * more than a rank away; a cluster's matrices of flat edges; the graph's own
@@ -503,7 +576,8 @@ int main(void) {
   }
   if (a_rank_too_full(gvc) != 0 || fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||
-      labelled_subgraphs_laid_out(gvc) != 0 || dot_keeps_nothing(gvc) != 0) {
+      labelled_subgraphs_laid_out(gvc) != 0 ||
+      clusters_sharing_nodes_laid_out(gvc) != 0 || dot_keeps_nothing(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
