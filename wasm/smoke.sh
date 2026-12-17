@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Require the wasm library to link into a program, as its BUILD record says
 # a program is linked against it, and that program to rename a node a
-# subgraph has and close the graph, to get an error from dot for a graph that
+# subgraph has and close the graph, to take a root's edge into a subgraph that
+# lacks one of its nodes, to put two nodes one before the other and back and
+# walk every node, to copy attributes where none is declared, to get an error from dot for a graph that
 # fills a rank past its room, to get one drawing from fdp for one graph
 # wherever the allocator puts it, to lay out and free two labelled subgraphs
 # of one root over and over, to lay out and free four graphs a thousand times
@@ -70,6 +72,7 @@ if [ "${nodes}" != 5 ] || [ "$(tail -n 1 "${work}/got.plain")" != stop ]; then
   cat "${work}/got.plain" >&2
   exit 1
 fi
+echo "cgraph: an edge taken into a subgraph brings its nodes, nodes reordered twice are all walked, and nothing to copy is no failure"
 echo "agrelabel_node: a node a subgraph has is renamed in both, every edge is found, and the graph closes"
 echo "the dot engine: a rank filled past its room is an error, and the next layout runs"
 echo "the fdp engine: one graph, forty heaps, one drawing"

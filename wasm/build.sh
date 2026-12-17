@@ -176,6 +176,32 @@ apply relabel-edges.patch "${gv}/lib/cgraph/edge.c" 02a1222970de7debb2a1e71f8708
 apply relabel-subgraphs.patch "${gv}/lib/cgraph/node.c" 4034181bc387bef5cab42855409766c115244169d80bde758cd6b0940aa91eab \
   "packcloser: a node's ID is its own, shared by every graph that has it"
 
+# subedge (lib/cgraph/edge.c) puts a root's edge into a subgraph for agidedge
+# and agedge, and wrote the edge into the sets of its two nodes as the
+# subgraph has them: a subgraph that lacks one has none, and the write went
+# through a null pointer. The nodes are taken in first, as agsubedge does.
+edit "${gv}/lib/cgraph/edge.c" \
+  's/^  installedge(g, e);$/  (void)agsubnode(g, agtail(e), 1); (void)agsubnode(g, aghead(e), 1); installedge(g, e);/' \
+  '^  (void)agsubnode(g, agtail(e), 1); (void)agsubnode(g, aghead(e), 1); installedge(g, e);$' \
+  "subedge's putting of a root's edge into a subgraph"
+
+# agnodebefore (lib/cgraph/node.c) moves nodes one sequence number up, the
+# last of them past the last number given out, and left the count of numbers
+# given out where it was: the next node made, or the next call, got a number
+# a node already had, and a graph's set of nodes keeps one node a number.
+# The count is moved up by the one number the call uses.
+edit "${gv}/lib/cgraph/node.c" \
+  's/^\(		uint64_t seq = \)g->clos->seq\[AGNODE\] + 2;$/\1++g->clos->seq[AGNODE] + 1;/' \
+  '^		uint64_t seq = ++g->clos->seq\[AGNODE\] + 1;$' \
+  "agnodebefore's parking of the node it moves"
+
+# agcopyattr (lib/cgraph/attr.c) returns what the last attribute's copy
+# returned, and started from 1, its answer for a failure: that is what it
+# returned when no attribute of the objects' kind was declared.
+edit "${gv}/lib/cgraph/attr.c" \
+  '/^int agcopyattr(void \*oldobj, void \*newobj)$/,/^}$/s/^    int r = 1;$/    int r = 0;/' \
+  '^    int r = 0;$' "agcopyattr's result before any attribute is copied"
+
 # install_in_rank (lib/dotgen/mincross.c) put a node into a rank that was
 # full, past its end, and asserted after: a graph whose clusters overlap can
 # give a rank more nodes than its room was counted for. The patch refuses the

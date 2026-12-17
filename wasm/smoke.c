@@ -5,7 +5,10 @@
  * nodes with the same neighbours, deletes edges and closes the graph:
  * Graphviz's own agrelabel_node left the subgraph holding the node under its
  * old ID and its neighbours holding its edges where that ID had put them, and
- * agclose and agdeledge asserted. And it lays out a graph whose
+ * agclose and agdeledge asserted. And it takes a root's edge into a subgraph
+ * that lacks one of its nodes, puts two nodes one before the other and back,
+ * and copies attributes where none is declared: Graphviz wrote through a null
+ * pointer, lost a node, and reported a failure. And it lays out a graph whose
  * clusters overlap, which gave a rank of dot's more nodes than it had room
  * for: the layout fails with an error and the program goes on, where an
  * assertion stopped it. And it lays one graph out with fdp forty times, the
@@ -295,8 +298,121 @@ static int dot_keeps_nothing(GVC_t *gvc) {
   return 0;
 }
 
+/* A root's edge taken into a subgraph that lacks one of its nodes, by its ID
+ * and by its name: agidedge and agedge put the edge in without the node, and
+ * wrote through the pointer to where the subgraph had it, which was null. */
+static int an_edge_taken_into_a_subgraph(void) {
+  Agraph_t *graph = agmemread(
+      "digraph { subgraph cluster_s { a; b } subgraph cluster_t { c } d;"
+      " a -> c; b -> c; c -> d; b -> d [key=named] }");
+  if (graph == NULL) {
+    fputs("edge into a subgraph: no graph read\n", stderr);
+    return 1;
+  }
+  Agraph_t *sub = agsubg(graph, "cluster_t", 0);
+  Agnode_t *b = agnode(graph, "b", 0);
+  Agnode_t *c = agnode(graph, "c", 0);
+  Agnode_t *d = agnode(graph, "d", 0);
+  Agedge_t *cd = agedge(graph, c, d, NULL, 0);
+  if (sub == NULL || b == NULL || c == NULL || d == NULL || cd == NULL) {
+    fputs("edge into a subgraph: not the graph that was written\n", stderr);
+    return 1;
+  }
+  if (agidedge(sub, c, d, AGID(cd), 1) == NULL || agnnodes(sub) != 2 ||
+      agnedges(sub) != 1 || agsubnode(sub, d, 0) == NULL) {
+    fprintf(stderr,
+            "edge into a subgraph, by ID: %d nodes and %d edges, want 2 and 1\n",
+            agnnodes(sub), agnedges(sub));
+    return 1;
+  }
+  if (agedge(sub, b, d, "named", 1) == NULL || agnnodes(sub) != 3 ||
+      agnedges(sub) != 2 || agsubnode(sub, b, 0) == NULL) {
+    fprintf(stderr,
+            "edge into a subgraph, by name: %d nodes and %d edges, want 3 and 2\n",
+            agnnodes(sub), agnedges(sub));
+    return 1;
+  }
+  if (agclose(graph) != 0) {
+    fputs("edge into a subgraph: the graph did not close\n", stderr);
+    return 1;
+  }
+  return 0;
+}
+
+/* walked <graph>: the nodes agfstnode and agnxtnode give. */
+static int walked(Agraph_t *graph) {
+  int count = 0;
+  for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+    count++;
+  }
+  return count;
+}
+
+/* Two nodes put one before the other, and back: agnodebefore gave a node a
+ * sequence number past the last one counted, the next call or the next node
+ * made was given the same, and a graph's set keeps one node a number. */
+static int nodes_reordered_twice(void) {
+  Agraph_t *graph =
+      agmemread("digraph G { a; b; c; subgraph s { a; c; subgraph t { a } } }");
+  if (graph == NULL) {
+    fputs("reorder: no graph read\n", stderr);
+    return 1;
+  }
+  Agraph_t *sub = agsubg(graph, "s", 0);
+  Agnode_t *a = agnode(graph, "a", 0);
+  Agnode_t *b = agnode(graph, "b", 0);
+  if (sub == NULL || a == NULL || b == NULL) {
+    fputs("reorder: not the graph that was written\n", stderr);
+    return 1;
+  }
+  if (agnodebefore(a, b) != 0 || agnodebefore(b, a) != 0) {
+    fputs("reorder: agnodebefore failed\n", stderr);
+    return 1;
+  }
+  if (walked(graph) != 3 || walked(sub) != 2) {
+    fprintf(stderr, "reorder: %d nodes walked in the root and %d in s, want 3 and 2\n",
+            walked(graph), walked(sub));
+    return 1;
+  }
+  if (agnodebefore(a, b) != 0 || agnode(graph, "d", 1) == NULL ||
+      walked(graph) != 4 || agnnodes(graph) != 4) {
+    fprintf(stderr, "reorder: %d nodes walked after one more is made, want 4\n",
+            walked(graph));
+    return 1;
+  }
+  if (agclose(graph) != 0) {
+    fputs("reorder: the graph did not close\n", stderr);
+    return 1;
+  }
+  return 0;
+}
+
+/* agcopyattr returns 0 for a copy made. It returned 1, its answer for a
+ * failure, when no attribute of the objects' kind was declared. */
+static int nothing_to_copy_is_no_failure(void) {
+  Agraph_t *graph = agmemread("digraph { a -> b }");
+  if (graph == NULL) {
+    fputs("copy: no graph read\n", stderr);
+    return 1;
+  }
+  Agnode_t *a = agnode(graph, "a", 0);
+  Agnode_t *b = agnode(graph, "b", 0);
+  if (a == NULL || b == NULL || agcopyattr(a, b) != 0 ||
+      agcopyattr(graph, graph) != 0) {
+    fputs("copy: agcopyattr failed with nothing to copy\n", stderr);
+    return 1;
+  }
+  if (agcopyattr(graph, a) == 0) {
+    fputs("copy: agcopyattr copied a graph's attributes to a node\n", stderr);
+    return 1;
+  }
+  agclose(graph);
+  return 0;
+}
+
 int main(void) {
-  if (renamed_in_a_subgraph() != 0) {
+  if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
+      nodes_reordered_twice() != 0 || nothing_to_copy_is_no_failure() != 0) {
     return 1;
   }
   GVC_t *gvc = gvContextPlugins(builtins, 0);
