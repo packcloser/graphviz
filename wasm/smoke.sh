@@ -5,7 +5,8 @@
 # lacks one of its nodes, to put two nodes one before the other and back and
 # walk every node, to copy attributes where none is declared, to get an error from dot for a graph that
 # fills a rank past its room, to get one drawing from fdp for one graph
-# wherever the allocator puts it, to lay out and free two labelled subgraphs
+# wherever the allocator puts it and one from sfdp and from neato's mode=hier
+# however many layouts came before, to lay out and free two labelled subgraphs
 # of one root over and over, to lay out and free seven graphs a thousand times
 # each with a heap that does not grow, then to read a graph, lay it out and
 # write it, under wasmtime.
@@ -76,6 +77,7 @@ echo "cgraph: an edge taken into a subgraph brings its nodes, nodes reordered tw
 echo "agrelabel_node: a node a subgraph has is renamed in both, every edge is found, and the graph closes"
 echo "the dot engine: a rank filled past its room, by the first component or a later one, is an error, and the next layout runs"
 echo "the fdp engine: one graph, forty heaps, one drawing"
+echo "the sfdp engine and neato's mode=hier: one graph, three layouts each, one drawing"
 echo "the dot engine: two labelled subgraphs of one root laid out and freed, eight times over"
 echo "the dot engine: seven graphs laid out and freed a thousand times each, and the heap has not grown"
 echo "the dot engine: 5 nodes laid out"

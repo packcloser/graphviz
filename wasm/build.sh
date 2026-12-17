@@ -247,6 +247,15 @@ done
   exit 1
 }
 
+# Graphviz draws from C's rand() before it seeds it: sfdp orders the nodes it
+# coarsens by a permutation drawn ahead of its own srand, neato's mode=hier
+# picks its pivots with none. A process's first layout drew from the state C
+# starts with and every later one from where the one before had left it: one
+# graph, two drawings. gvLayoutJobs puts that state back where a layout
+# begins, which is what a process that lays out one graph has.
+edit "${gvlayout}" 's/^    int rc; gvusershape_layout_begins(); emit_once_reset(); user_shapes_layout_begins();$/& srand(1);/' \
+  '^    int rc; gvusershape_layout_begins(); emit_once_reset(); user_shapes_layout_begins(); srand(1);$' gvLayoutJobs
+
 # fdp gives a layout up when a node is in two clusters, neither inside the
 # other, and returned with what it had built: about 14 KiB a layout. Each
 # return frees what its level built, as the function's end does. fdp_layout,
