@@ -11,7 +11,9 @@
  * pointer, lost a node, and reported a failure. And it lays out a graph whose
  * clusters overlap, which gave a rank of dot's more nodes than it had room
  * for: the layout fails with an error and the program goes on, where an
- * assertion stopped it. And it lays one graph out with fdp forty times, the
+ * assertion stopped it. And another, where a cluster's nodes are moved into
+ * a rank with no room for them: an error too, where they were written past
+ * it. And it lays one graph out with fdp forty times, the
  * heap left with other holes before each: fdp ordered things by the addresses
  * of its nodes, and drew the graph two ways. And it lays out two labelled
  * subgraphs of one root, each by itself, and frees them, eight times: dot
@@ -142,7 +144,9 @@ static int renamed_in_a_subgraph(void) {
  * errors, and gvLayout returns 0 whatever dot did: the count of errors is
  * where the failure is read. The first graph fills a rank of its one
  * connected component; in the second the rank is filled by a later
- * component, whose nodes start further into the rank's room. */
+ * component, whose nodes start further into the rank's room. The third
+ * gives a cluster a node of a rank the cluster does not have: dot read its
+ * array of ranks past the end. */
 static int a_rank_too_full(GVC_t *gvc) {
   static const char *const graphs[] = {
       "digraph G274 {"
@@ -168,7 +172,12 @@ static int a_rank_too_full(GVC_t *gvc) {
       " { rank=same; c1_0 -> c1_2 [label=\"f\"]; }"
       " c1_2 -> c1_2 [label=\"e\"];"
       " c2_0 -> c2_1; c2_1 -> c2_2; c2_1 -> c2_3; c2_0 -> c2_4;"
-      " { rank=same; c2_1 -> c2_4 [label=\"f\"]; c2_4 -> c2_1; } }",
+      " { rank=same; c2_1 -> c2_4 [label=\"f\"]; c2_4 -> c2_1; } }",      "digraph G82 { rankdir=BT; n0; n1; n2; subgraph cluster_2 { }"
+      " subgraph cluster_0 { n0; subgraph cluster_1 { label=\"C1\"; n1;"
+      " n2; { rank=sink; n2; n1; n2 -> n1; } } } { rank=same; n1; n2;"
+      " n1 -> n2; n2 -> n1; } n1 -> n2; n2 -> n1; n0 -> n2; n2 -> n0"
+      " [sametail=t1]; n1 -> n0 [minlen=0]; n0 -> n2; n0 -> n2"
+      " [label=\"L6\", minlen=3]; n1 -> n2; }",
   };
   for (size_t i = 0; i < sizeof(graphs) / sizeof(graphs[0]); i++) {
     Agraph_t *graph = agmemread(graphs[i]);
@@ -185,6 +194,44 @@ static int a_rank_too_full(GVC_t *gvc) {
     gvFreeLayout(gvc, graph);
     agclose(graph);
   }
+  return 0;
+}
+
+/* Clusters that overlap again, and the other place a rank is filled: where a
+ * cluster's own nodes are moved into the root's rank in place of the node that
+ * stood for it. As Graphviz has it the nodes after them are written past the
+ * rank, and nothing is said. */
+static int a_rank_with_no_room(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph F9500 { remincross=false; concentrate=true; subgraph"
+      " cluster_0 { c0_0 -> c0_1; c0_1 -> c0_2; c0_2 -> c0_3; c0_3 ->"
+      " c0_4; c0_5 -> c0_1; { rank=same; c0_5 -> c0_1; c0_1 -> c0_5; }"
+      " { rank=same; c0_2 -> c0_5; c0_5 -> c0_1; } subgraph cluster_1"
+      " { c0_5; c0_4; } } c0_5 -> c0_0 [constraint=false]; c0_4 ->"
+      " c0_2; subgraph cluster_2 { c1_1; c1_0; } c1_0 -> c1_1; c1_1 ->"
+      " c1_2; c1_2 -> c1_3; { rank=same; c1_1 -> c1_0; } { rank=same;"
+      " c1_2 -> c1_1; } c1_0 -> c1_1; subgraph cluster_3 { c2_4; c2_2;"
+      " c2_3; { rank=same; c2_4 -> c2_2; } } c2_0 -> c2_1; c2_1 ->"
+      " c2_2; c2_2 -> c2_3; c2_2 -> c2_4; { rank=same; c2_2 -> c2_1;"
+      " c2_1 -> c2_0; } { rank=same; c2_3 -> c2_0; c2_3 -> c2_1; c2_3"
+      " -> c2_0; } { rank=same; c2_2 -> c2_1; c2_2 -> c2_0; } c2_0 ->"
+      " c2_0 [label=\"e\"]; c2_4 -> c2_1; c2_3 -> c2_0; subgraph"
+      " cluster_4 { c3_3; c3_4; c3_0; { rank=same; c3_3 -> c3_4; } }"
+      " c3_0 -> c3_1; c3_1 -> c3_2; c3_2 -> c3_3; c3_4 -> c3_0; {"
+      " rank=same; c3_2 -> c3_1; c3_2 -> c3_1; } { rank=same; c3_3 ->"
+      " c3_4; } }");
+  if (graph == NULL) {
+    fputs("no room: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  if (agreseterrors() == 0) {
+    fputs("no room: dot reported no error\n", stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
   return 0;
 }
 
@@ -574,7 +621,8 @@ int main(void) {
     fputs("no context\n", stderr);
     return 1;
   }
-  if (a_rank_too_full(gvc) != 0 || fdp_whatever_the_heap(gvc) != 0 ||
+  if (a_rank_too_full(gvc) != 0 || a_rank_with_no_room(gvc) != 0 ||
+      fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||
       labelled_subgraphs_laid_out(gvc) != 0 ||
       clusters_sharing_nodes_laid_out(gvc) != 0 || dot_keeps_nothing(gvc) != 0) {

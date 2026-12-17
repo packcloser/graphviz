@@ -4,7 +4,8 @@
 # subgraph has and close the graph, to take a root's edge into a subgraph that
 # lacks one of its nodes, to put two nodes one before the other and back and
 # walk every node, to copy attributes where none is declared, to get an error from dot for a graph that
-# fills a rank past its room, to get one drawing from fdp for one graph
+# fills a rank past its room and for one that moves a cluster's nodes into a
+# rank with none, to get one drawing from fdp for one graph
 # wherever the allocator puts it and one from sfdp and from neato's mode=hier
 # however many layouts came before, to lay out and free two labelled subgraphs
 # of one root over and over, to lay out graphs whose clusters share nodes
@@ -57,6 +58,17 @@ wasmtime run -C cache=n "${work}/smoke.wasm" < "${work}/fixture.dot" > "${work}/
   echo "the program: dot did not say, for each of the two graphs, that the rank was full" >&2
   exit 1
 }
+# Graphviz's own test, after the write, names neither the graph nor the node.
+grep -q '^Error: install_in_rank, line [0-9]*: [^ ]* [^ ]* rank [0-9]* not in rank range' "${work}/got.err" || {
+  cat "${work}/got.err" >&2
+  echo "the program: dot did not say, before reading it, that the rank was not one the cluster has" >&2
+  exit 1
+}
+grep -q '^Error: make_slots: .* has no room' "${work}/got.err" || {
+  cat "${work}/got.err" >&2
+  echo "the program: dot did not say the rank had no room" >&2
+  exit 1
+}
 
 said=$(head -n 1 "${work}/got.plain")
 echo "${said}"
@@ -77,6 +89,8 @@ fi
 echo "cgraph: an edge taken into a subgraph brings its nodes, nodes reordered twice are all walked, and nothing to copy is no failure"
 echo "agrelabel_node: a node a subgraph has is renamed in both, every edge is found, and the graph closes"
 echo "the dot engine: a rank filled past its room, by the first component or a later one, is an error, and the next layout runs"
+echo "the dot engine: a node of a rank its cluster does not have is an error, before the rank is read"
+echo "the dot engine: a cluster's nodes moved into a rank with no room is an error too"
 echo "the fdp engine: one graph, forty heaps, one drawing"
 echo "the sfdp engine and neato's mode=hier: one graph, three layouts each, one drawing"
 echo "the dot engine: two labelled subgraphs of one root laid out and freed, eight times over"

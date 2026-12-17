@@ -1,6 +1,24 @@
 --- lib/dotgen/mincross.c
 +++ lib/dotgen/mincross.c
-@@ -1141,11 +1141,23 @@
+@@ -1135,6 +1135,17 @@
+   int i, r;
+ 
+   r = ND_rank(n);
++  // packcloser: a rank the graph does not have is refused before it is read.
++  // The test is further down, after the node is written: a cluster given a
++  // node of a rank outside its own had its array of ranks read, and written,
++  // past the end.
++  if (r < GD_minrank(g) || r > GD_maxrank(g)) {
++    agerrorf("install_in_rank, line %d: %s %s rank %d not in rank range "
++             "[%d,%d]\n",
++             __LINE__, agnameof(g), agnameof(n), r, GD_minrank(g),
++             GD_maxrank(g));
++    return -1;
++  }
+   i = GD_rank(g)[r].n;
+   if (GD_rank(g)[r].an <= 0) {
+     agerrorf("install_in_rank, line %d: %s %s rank %d i = %d an = 0\n",
+@@ -1141,11 +1152,23 @@
               __LINE__, agnameof(g), agnameof(n), r, i);
      return -1;
    }
