@@ -19,7 +19,9 @@
  * seven graphs a thousand times each, and requires the heap not to have
  * grown: dot kept edges it had made to and from a cluster, and the matrices
  * it orders flat edges with, the subgraph newrank's filling nodes
- * are in, and what concentrate merges away. */
+ * are in, and what concentrate merges away. And it lays one graph out three
+ * times with sfdp and three with neato's mode=hier: both draw from C's rand()
+ * unseeded, and drew a process's first layout one way and the rest another. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -225,6 +227,42 @@ static int fdp_whatever_the_heap(GVC_t *gvc) {
     }
   }
   free(first);
+  return 0;
+}
+
+/* Both engines draw from rand() before anything seeds it: sfdp for the order
+ * it coarsens the nodes in, neato's mode=hier for its pivots. As Graphviz has
+ * them the second layout is not the first. */
+static int one_drawing_however_many_layouts(GVC_t *gvc) {
+  static const char *const engines[][2] = {{"sfdp", ""}, {"neato", "hier"}};
+  for (size_t e = 0; e < sizeof(engines) / sizeof(engines[0]); e++) {
+    char *first = NULL;
+    for (int run = 0; run < 3; run++) {
+      Agraph_t *graph = agmemread(
+          "graph S { a -- b -- c -- d -- a; b -- d; e -- a; e -- f; f -- g;"
+          " g -- e }");
+      char *data = NULL;
+      size_t length = 0;
+      if (graph == NULL ||
+          agattr_text(graph, AGRAPH, "mode", (char *)engines[e][1]) == NULL ||
+          gvLayout(gvc, graph, engines[e][0]) != 0 ||
+          gvRenderData(gvc, graph, "plain", &data, &length) != 0) {
+        fprintf(stderr, "%s: no layout\n", engines[e][0]);
+        return 1;
+      }
+      if (first == NULL) {
+        first = strdup(data);
+      } else if (strcmp(first, data) != 0) {
+        fprintf(stderr, "%s: layout %d of one graph is not the first:\n%s%s",
+                engines[e][0], run + 1, first, data);
+        return 1;
+      }
+      gvFreeRenderData(data);
+      gvFreeLayout(gvc, graph);
+      agclose(graph);
+    }
+    free(first);
+  }
   return 0;
 }
 
@@ -457,6 +495,7 @@ int main(void) {
     return 1;
   }
   if (a_rank_too_full(gvc) != 0 || fdp_whatever_the_heap(gvc) != 0 ||
+      one_drawing_however_many_layouts(gvc) != 0 ||
       labelled_subgraphs_laid_out(gvc) != 0 || dot_keeps_nothing(gvc) != 0) {
     return 1;
   }
