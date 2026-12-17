@@ -373,6 +373,19 @@ edit "${gv}/lib/dotgen/mincross.c" 's/^        GD_rank(g)\[r\].flat =$/        f
   exit 1
 }
 
+# save_vlist (lib/dotgen/mincross.c) takes the first node of each of a
+# cluster's ranks for the rank's leader. A cluster another cluster took nodes
+# from can have a rank with none of its own, and what stands at its place in
+# the rank is then another cluster's stand-in, freed when that cluster is laid
+# out, or nothing: rec_reset_vlists read through it. The leader is the first
+# node there that is one and is not another cluster's stand-in; a rank with no
+# such node has no leader, which rec_reset_vlists already passes over. n
+# counts the empty places too.
+edit "${gv}/lib/dotgen/mincross.c" \
+  's/^      GD_rankleader(g)\[r\] = GD_rank(g)\[r\]\.v\[0\];$/      GD_rankleader(g)[r] = NULL; for (int k = 0; k < GD_rank(g)[r].n; k++) { node_t *own = GD_rank(g)[r].v[k]; if (own != NULL \&\& !(ND_node_type(own) == VIRTUAL \&\& ND_ranktype(own) == CLUSTER \&\& ND_clust(own) != g)) { GD_rankleader(g)[r] = own; break; } }/' \
+  '^      GD_rankleader(g)\[r\] = NULL; for (int k = 0; k < GD_rank(g)\[r\]\.n; k++) { node_t \*own = ' \
+  "save_vlist's taking of a rank's leader"
+
 # Built without a triangulation library, remove_overlap is a stand-in that
 # reports an error whatever it is given, and sfdp calls it at the end of
 # every layout: it reports when it is given sizes, which is when it was asked
