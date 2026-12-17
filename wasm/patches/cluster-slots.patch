@@ -1,0 +1,203 @@
+--- lib/dotgen/cluster.c
++++ lib/dotgen/cluster.c
+@@ -27,7 +27,7 @@
+ }
+ 
+ /* make d slots starting at position pos (where 1 already exists) */
+-static void make_slots(graph_t *root, int r, int pos, int d) {
++static int make_slots(graph_t *root, int r, int pos, int d) {
+   int i;
+   node_t *v, **vlist;
+   vlist = GD_rank(root)[r].v;
+@@ -40,7 +40,20 @@
+     for (i = GD_rank(root)[r].n + d - 1; i < GD_rank(root)[r].n; i++)
+       vlist[i] = NULL;
+   } else {
+-    /*assert(ND_rank(root)[r].n + d - 1 <= ND_rank(root)[r].an);*/
++    // packcloser: a rank with no room for the slots takes none. The room of a
++    // rank is counted before a cluster's nodes are moved into it, and a graph
++    // whose clusters overlap can move in more than were counted: the nodes
++    // after the slots were written past the end of the rank. The layout fails
++    // instead. The room starts at av: v is further into it for every
++    // connected component after the first.
++    if ((int)(vlist - GD_rank(root)[r].av) + GD_rank(root)[r].n + d - 1 >
++        GD_rank(root)[r].an) {
++      agerrorf("make_slots: %s rank %d has no room for %d more nodes (%d of %d)\n",
++               agnameof(root), r, d - 1,
++               (int)(vlist - GD_rank(root)[r].av) + GD_rank(root)[r].n,
++               GD_rank(root)[r].an);
++      return -1;
++    }
+     for (i = GD_rank(root)[r].n - 1; i > pos; i--) {
+       v = vlist[i];
+       ND_order(v) = i + d - 1;
+@@ -50,11 +63,13 @@
+       vlist[i] = NULL;
+   }
+   GD_rank(root)[r].n += d - 1;
++  return 0;
+ }
+ 
+ static node_t *clone_vn(graph_t *g, node_t *vn) {
+   const int r = ND_rank(vn);
+-  make_slots(g, r, ND_order(vn), 2);
++  if (make_slots(g, r, ND_order(vn), 2) != 0)
++    return NULL;
+   node_t *const rv = virtual_node(g);
+   ND_lw(rv) = ND_lw(vn);
+   ND_rw(rv) = ND_rw(vn);
+@@ -64,8 +79,8 @@
+   return rv;
+ }
+ 
+-static void map_path(node_t *from, node_t *to, edge_t *orig, edge_t *ve,
+-                     int type) {
++static int map_path(node_t *from, node_t *to, edge_t *orig, edge_t *ve,
++                    int type) {
+   int r;
+   node_t *u, *v;
+   edge_t *e;
+@@ -73,7 +88,7 @@
+   assert(ND_rank(from) < ND_rank(to));
+ 
+   if (agtail(ve) == from && aghead(ve) == to)
+-    return;
++    return 0;
+ 
+   if (ED_count(ve) > 1) {
+     ED_to_virt(orig) = NULL;
+@@ -82,14 +97,16 @@
+         merge_oneway(orig, e);
+         if (ND_node_type(from) == NORMAL && ND_node_type(to) == NORMAL)
+           other_edge(orig);
+-        return;
++        return 0;
+       }
+     }
+     u = from;
+     for (r = ND_rank(from); r < ND_rank(to); r++) {
+-      if (r < ND_rank(to) - 1)
++      if (r < ND_rank(to) - 1) {
+         v = clone_vn(dot_root(from), aghead(ve));
+-      else
++        if (v == NULL)
++          return -1;
++      } else
+         v = to;
+       e = virtual_edge(u, v, orig);
+       ED_edge_type(e) = type;
+@@ -129,9 +146,10 @@
+       }
+     }
+   }
++  return 0;
+ }
+ 
+-static void make_interclust_chain(node_t *from, node_t *to, edge_t *orig) {
++static int make_interclust_chain(node_t *from, node_t *to, edge_t *orig) {
+   int newtype;
+   node_t *u, *v;
+ 
+@@ -141,14 +159,14 @@
+     newtype = VIRTUAL;
+   else
+     newtype = CLUSTER_EDGE;
+-  map_path(u, v, orig, ED_to_virt(orig), newtype);
++  return map_path(u, v, orig, ED_to_virt(orig), newtype);
+ }
+ 
+ /*
+  * attach and install edges between clusters.
+  * essentially, class2() for interclust edges.
+  */
+-static void interclexp(graph_t *subg) {
++static int interclexp(graph_t *subg) {
+   edge_t *next;
+ 
+   graph_t *const g = dot_root(subg);
+@@ -195,19 +213,22 @@
+ 
+       /* forward edges */
+       if (ND_rank(aghead(e)) > ND_rank(agtail(e))) {
+-        make_interclust_chain(agtail(e), aghead(e), e);
++        if (make_interclust_chain(agtail(e), aghead(e), e) != 0)
++          return -1;
+         prev = e;
+         continue;
+       }
+ 
+       /* backward edges */
+-      make_interclust_chain(aghead(e), agtail(e), e);
++      if (make_interclust_chain(aghead(e), agtail(e), e) != 0)
++        return -1;
+       prev = e;
+     }
+   }
++  return 0;
+ }
+ 
+-static void merge_ranks(graph_t *subg) {
++static int merge_ranks(graph_t *subg) {
+   int i, d, r, pos, ipos;
+   node_t *v;
+   graph_t *root;
+@@ -220,7 +241,8 @@
+   for (r = GD_minrank(subg); r <= GD_maxrank(subg); r++) {
+     d = GD_rank(subg)[r].n;
+     ipos = pos = ND_order(GD_rankleader(subg)[r]);
+-    make_slots(root, r, pos, d);
++    if (make_slots(root, r, pos, d) != 0)
++      return -1;
+     for (i = 0; i < GD_rank(subg)[r].n; i++) {
+       v = GD_rank(root)[r].v[pos] = GD_rank(subg)[r].v[i];
+       ND_order(v) = pos++;
+@@ -236,6 +258,7 @@
+   if (r < GD_maxrank(root))
+     GD_rank(root)[r].valid = false;
+   GD_expanded(subg) = true;
++  return 0;
+ }
+ 
+ static void remove_rankleaders(graph_t *g) {
+@@ -265,6 +288,21 @@
+   }
+ }
+ 
++// packcloser: a cluster whose expansion fails still holds nodes in its own
++// list, and dot's clean-up frees a layout's virtual nodes, and their edges, by
++// the root's list: they go there.
++static void nodes_to_root(graph_t *subg) {
++  graph_t *const root = dot_root(subg);
++  node_t *next;
++  for (node_t *v = GD_nlist(subg); v; v = next) {
++    next = ND_next(v);
++    if (ND_node_type(v) == VIRTUAL)
++      v->root = agroot(root);
++    delete_fast_node(subg, v);
++    fast_node(root, v);
++  }
++}
++
+ /* delete virtual nodes of a cluster, and install real nodes or sub-clusters */
+ int expand_cluster(graph_t *subg) {
+   /* build internal structure of the cluster */
+@@ -274,12 +312,17 @@
+   allocate_ranks(subg);
+   const int rc = build_ranks(subg, 0);
+   if (rc != 0) {
++    nodes_to_root(subg);
+     return rc;
+   }
+-  merge_ranks(subg);
++  if (merge_ranks(subg) != 0) {
++    nodes_to_root(subg);
++    return -1;
++  }
+ 
+   /* build external structure of the cluster */
+-  interclexp(subg);
++  if (interclexp(subg) != 0)
++    return -1;
+   remove_rankleaders(subg);
+   return 0;
+ }

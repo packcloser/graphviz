@@ -368,6 +368,19 @@ edit "${gv}/lib/dotgen/cluster.c" \
   echo "lib/dotgen/cluster.c: an edge taken off that the leak fix does not know" >&2
   exit 1
 }
+# make_slots (same file) makes room in a root's rank for a cluster's nodes by
+# moving the nodes after them up, with no look at how much room the rank has:
+# Graphviz has the bound as an assertion, commented out. A graph whose clusters
+# overlap can move in more than were counted, and the nodes were written past
+# the end of the rank. The patch has make_slots refuse with an error, and the
+# two paths to it (merge_ranks, and map_path through clone_vn) pass that up to
+# expand_cluster, whose failure mincross already takes. expand_cluster, on
+# that failure and on build_ranks', hands the nodes still in the cluster's
+# list to the root's, where dot's clean-up frees a layout's virtual nodes and
+# their edges: a layout given up there kept them. Applied to cluster.c as the
+# edits above left it.
+apply cluster-slots.patch "${gv}/lib/dotgen/cluster.c" 5a2df11fc325c683d15c3006f225c1bc6ed7f8e7ec48ef5f1989365e2ce275b1 \
+  'packcloser: a rank with no room for the slots takes none'
 
 # dot notes which nodes of a rank a flat edge orders in a matrix a rank, made
 # for the graph and for each cluster as its crossings are counted, and freed
