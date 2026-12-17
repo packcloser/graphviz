@@ -176,6 +176,15 @@ apply relabel-edges.patch "${gv}/lib/cgraph/edge.c" 02a1222970de7debb2a1e71f8708
 apply relabel-subgraphs.patch "${gv}/lib/cgraph/node.c" 4034181bc387bef5cab42855409766c115244169d80bde758cd6b0940aa91eab \
   "packcloser: a node's ID is its own, shared by every graph that has it"
 
+# subedge (lib/cgraph/edge.c) puts a root's edge into a subgraph for agidedge
+# and agedge, and wrote the edge into the sets of its two nodes as the
+# subgraph has them: a subgraph that lacks one has none, and the write went
+# through a null pointer. The nodes are taken in first, as agsubedge does.
+edit "${gv}/lib/cgraph/edge.c" \
+  's/^  installedge(g, e);$/  (void)agsubnode(g, agtail(e), 1); (void)agsubnode(g, aghead(e), 1); installedge(g, e);/' \
+  '^  (void)agsubnode(g, agtail(e), 1); (void)agsubnode(g, aghead(e), 1); installedge(g, e);$' \
+  "subedge's putting of a root's edge into a subgraph"
+
 # install_in_rank (lib/dotgen/mincross.c) put a node into a rank that was
 # full, past its end, and asserted after: a graph whose clusters overlap can
 # give a rank more nodes than its room was counted for. The patch refuses the
