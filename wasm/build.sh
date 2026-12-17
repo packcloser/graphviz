@@ -195,6 +195,13 @@ edit "${gv}/lib/cgraph/node.c" \
   '^		uint64_t seq = ++g->clos->seq\[AGNODE\] + 1;$' \
   "agnodebefore's parking of the node it moves"
 
+# agcopyattr (lib/cgraph/attr.c) returns what the last attribute's copy
+# returned, and started from 1, its answer for a failure: that is what it
+# returned when no attribute of the objects' kind was declared.
+edit "${gv}/lib/cgraph/attr.c" \
+  '/^int agcopyattr(void \*oldobj, void \*newobj)$/,/^}$/s/^    int r = 1;$/    int r = 0;/' \
+  '^    int r = 0;$' "agcopyattr's result before any attribute is copied"
+
 # install_in_rank (lib/dotgen/mincross.c) put a node into a rank that was
 # full, past its end, and asserted after: a graph whose clusters overlap can
 # give a rank more nodes than its room was counted for. The patch refuses the

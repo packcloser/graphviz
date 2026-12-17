@@ -6,9 +6,9 @@
  * Graphviz's own agrelabel_node left the subgraph holding the node under its
  * old ID and its neighbours holding its edges where that ID had put them, and
  * agclose and agdeledge asserted. And it takes a root's edge into a subgraph
- * that lacks one of its nodes, and puts two nodes one before the other and
- * back: Graphviz wrote through a null pointer, and lost a node. And it lays
- * out a graph whose
+ * that lacks one of its nodes, puts two nodes one before the other and back,
+ * and copies attributes where none is declared: Graphviz wrote through a null
+ * pointer, lost a node, and reported a failure. And it lays out a graph whose
  * clusters overlap, which gave a rank of dot's more nodes than it had room
  * for: the layout fails with an error and the program goes on, where an
  * assertion stopped it. And it lays one graph out with fdp forty times, the
@@ -387,9 +387,32 @@ static int nodes_reordered_twice(void) {
   return 0;
 }
 
+/* agcopyattr returns 0 for a copy made. It returned 1, its answer for a
+ * failure, when no attribute of the objects' kind was declared. */
+static int nothing_to_copy_is_no_failure(void) {
+  Agraph_t *graph = agmemread("digraph { a -> b }");
+  if (graph == NULL) {
+    fputs("copy: no graph read\n", stderr);
+    return 1;
+  }
+  Agnode_t *a = agnode(graph, "a", 0);
+  Agnode_t *b = agnode(graph, "b", 0);
+  if (a == NULL || b == NULL || agcopyattr(a, b) != 0 ||
+      agcopyattr(graph, graph) != 0) {
+    fputs("copy: agcopyattr failed with nothing to copy\n", stderr);
+    return 1;
+  }
+  if (agcopyattr(graph, a) == 0) {
+    fputs("copy: agcopyattr copied a graph's attributes to a node\n", stderr);
+    return 1;
+  }
+  agclose(graph);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
-      nodes_reordered_twice() != 0) {
+      nodes_reordered_twice() != 0 || nothing_to_copy_is_no_failure() != 0) {
     return 1;
   }
   GVC_t *gvc = gvContextPlugins(builtins, 0);
