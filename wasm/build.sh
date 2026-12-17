@@ -294,6 +294,27 @@ edit "${fdp_layout}" 's/^  if (n < other) {$/  if (ND_id(n) < ND_id(other)) {/' 
 edit "${gv}/lib/dotgen/dotinit.c" 's/^\tfree_label (GD_label(g));$/& GD_label(g) = NULL;/' \
   'free_label (GD_label(g)); GD_label(g) = NULL;$' "dot_cleanup_graph's freeing of a label"
 
+# With newrank, dot gives a cluster a node of its own in each rank it has
+# none in, and keeps those nodes in a subgraph it makes for them. removeFill
+# deletes the nodes, then takes the subgraph out of the root with agdelsubg,
+# which unlinks it and frees nothing. agclose frees it, and unlinks it too.
+edit "${gv}/lib/dotgen/dotinit.c" 's/^    agdelsubg (g, sg);$/    agclose(sg);/' \
+  '^    agclose(sg);$' "removeFill's taking of its subgraph out of the root"
+
+# With concentrate, mergevirtual (lib/dotgen/conc.c) merges the virtual nodes
+# of edges that run together, and takes the nodes merged away and their
+# edges out of the graph's lists. dot's clean-up finds a virtual node by the
+# graph's list and an edge by its nodes: these were never freed. They cannot
+# be freed where they are taken out, since ED_to_virt of another edge still
+# names such an edge and is followed later. The patch keeps them in a record
+# of the root graph, and the line in dot_cleanup frees what the record holds.
+apply merged-free.patch "${gv}/lib/dotgen/conc.c" 5d6f5362c8671b2e450d721e80aeef55d07913e810924e123f5d036947d2eaea \
+  'packcloser: what mergevirtual takes out of the graph'
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/^    free_virtual_node_list(GD_nlist(g));$/    extern void dot_free_merged(graph_t *g); dot_free_merged(g); free_virtual_node_list(GD_nlist(g));/' \
+  '^    extern void dot_free_merged(graph_t \*g); dot_free_merged(g); free_virtual_node_list(GD_nlist(g));$' \
+  "dot_cleanup's freeing of the virtual nodes"
+
 # An edge between a cluster and a node outside it that spans more than one
 # rank is a chain of edges to the cluster's stand-in. map_path, which ends the
 # chain on the node the cluster really has, makes the new first or last edge
