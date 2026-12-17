@@ -389,6 +389,16 @@ edit "${gv}/lib/dotgen/mincross.c" 's/^        GD_rank(g)\[r\].flat =$/        f
   exit 1
 }
 
+# neato's smart start (start=self) keeps for each node that is not a pivot
+# its distance to every pivot, in arrays it makes n long, n the number of
+# nodes. It is asked for 40 pivots whatever the graph, so a graph with fewer
+# nodes than that had the entries written past the arrays.
+# They are made as long as what one node is written.
+edit "${gv}/lib/neatogen/stress.c" \
+  's/^	    available_space = n;$/	    available_space = n > num_neighbors ? n : num_neighbors;/' \
+  '^	    available_space = n > num_neighbors ? n : num_neighbors;$' \
+  "sparse_stress_subspace_majorization_kD's room for a node's pivots"
+
 # Built without a triangulation library, remove_overlap is a stand-in that
 # reports an error whatever it is given, and sfdp calls it at the end of
 # every layout: it reports when it is given sizes, which is when it was asked
