@@ -1,6 +1,6 @@
 --- lib/dotgen/mincross.c
 +++ lib/dotgen/mincross.c
-@@ -1141,11 +1141,20 @@
+@@ -1141,11 +1141,23 @@
               __LINE__, agnameof(g), agnameof(n), r, i);
      return -1;
    }
@@ -8,10 +8,13 @@
 +  // counted before the nodes are put in it, and a graph whose clusters overlap
 +  // can give a rank more nodes than were counted: the node was written past
 +  // the end of the rank, and an assertion stopped the process after that.
-+  // The layout fails instead, as it does for the conditions below.
-+  if (i >= GD_rank(g)[r].an) {
++  // The layout fails instead, as it does for the conditions below. The place
++  // is counted from av, where the room starts: v is further into it for every
++  // connected component after the first.
++  const int place = (int)(GD_rank(g)[r].v - GD_rank(g)[r].av) + i;
++  if (place >= GD_rank(g)[r].an) {
 +    agerrorf("install_in_rank, line %d: %s %s rank %d is full (%d of %d)\n",
-+             __LINE__, agnameof(g), agnameof(n), r, i, GD_rank(g)[r].an);
++             __LINE__, agnameof(g), agnameof(n), r, place, GD_rank(g)[r].an);
 +    return -1;
 +  }
  
