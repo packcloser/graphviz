@@ -1,0 +1,24 @@
+--- lib/dotgen/position.c
++++ lib/dotgen/position.c
+@@ -106,11 +106,16 @@
+     if (found || !tp)
+       continue;
+     tp = rp->v[0];
+-    if (r < GD_maxrank(g))
+-      hp = (rp + 1)->v[0];
+-    else
+-      hp = (rp - 1)->v[0];
+-    assert(hp);
++    /* packcloser: the nearest rank that has a node, the one after first */
++    hp = NULL;
++    for (int d = 1; hp == NULL && (r + d <= GD_maxrank(g) || r - d >= GD_minrank(g)); d++) {
++      if (r + d <= GD_maxrank(g) && GD_rank(g)[r + d].n > 0)
++        hp = GD_rank(g)[r + d].v[0];
++      else if (r - d >= GD_minrank(g) && GD_rank(g)[r - d].n > 0)
++        hp = GD_rank(g)[r - d].v[0];
++    }
++    if (hp == NULL)
++      continue;
+     sn = virtual_node(g);
+     ND_node_type(sn) = SLACKNODE;
+     make_aux_edge(sn, tp, 0, 0);
