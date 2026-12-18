@@ -478,6 +478,20 @@ edit "${gv}/lib/dotgen/rank.c" \
   '^  if (agfstnode(g) != NULL && mapbool(agget(g, "newrank"))) {$' \
   "dot_rank's choice of a ranking"
 
+# newrank's ranking (dot2_rank, same file) keeps three things in a node
+# while it works: the set the node is ranked with, the node of the
+# constraint graph that stands for the set, and the node's cluster. It sets
+# each only where there is none, and leaves them when it ends. Clusters that
+# share nodes put a node in more than one component of a graph that sets
+# pack, each ranked in turn: the node came to the next ranking with the set,
+# the stand-in and the cluster of the one before, the stand-in freed with
+# that component's constraint graph and read through. Each ranking starts
+# its nodes with none of the three.
+edit "${gv}/lib/dotgen/rank.c" \
+  's/^  compile_samerank(g, 0);$/  for (node_t *n = agfstnode(g); n; n = agnxtnode(g, n)) { ND_set(n) = NULL; ND_rep(n) = NULL; ND_clust(n) = NULL; } compile_samerank(g, 0);/' \
+  '^  for (node_t \*n = agfstnode(g); n; n = agnxtnode(g, n)) { ND_set(n) = NULL; ND_rep(n) = NULL; ND_clust(n) = NULL; } compile_samerank(g, 0);$' \
+  "dot2_rank's start"
+
 # neato's smart start (start=self) keeps for each node that is not a pivot
 # its distance to every pivot, in arrays it makes n long, n the number of
 # nodes. It is asked for 40 pivots whatever the graph, so a graph with fewer

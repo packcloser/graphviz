@@ -7,7 +7,8 @@
 # fills a rank past its room, for one that moves a cluster's nodes into a
 # rank with none and for one whose constraints go round in a circle, to get
 # a layout from dot's newrank for a component with a node in no cluster and
-# for one with no node, and for a graph with a rank that has no node, to get one drawing from fdp for one graph
+# for one with no node, for a graph with a rank that has no node and for one
+# with a node in two components, to get one drawing from fdp for one graph
 # wherever the allocator puts it and one from sfdp and from neato's mode=hier
 # however many layouts came before, to lay out and free two labelled subgraphs
 # of one root over and over, to lay out graphs whose clusters share nodes
@@ -103,6 +104,7 @@ echo "the dot engine: constraints that go round in a circle are an error, and th
 echo "the dot engine: newrank with pack and a node outside every cluster is laid out"
 echo "the dot engine: newrank with pack and a cluster with no node is laid out"
 echo "the dot engine: a graph left with a rank that has no node is laid out"
+echo "the dot engine: newrank with pack and a node in two components is laid out"
 echo "the fdp engine: one graph, forty heaps, one drawing"
 echo "the sfdp engine and neato's mode=hier: one graph, three layouts each, one drawing"
 echo "the dot engine: two labelled subgraphs of one root laid out and freed, eight times over"
