@@ -451,6 +451,17 @@ apply cluster-slots.patch "${gv}/lib/dotgen/cluster.c" 5a2df11fc325c683d15c3006f
 # cluster's leader for that rank, past the leaders it made or null. The patch
 # has mark_clusters count such a cluster's ranks again from the nodes it
 # still has. Applied to cluster.c as cluster-slots.patch left it.
+# newrank puts a cluster in its parent's list and then takes from it the
+# nodes a cluster before it in that list has (set_parent, lib/dotgen/rank.c).
+# One whose nodes are all taken stayed in the list with none: its ranks came
+# out INT_MAX to -1, which merge_ranks asserts against. dot's older ranking
+# lists a cluster only after that, if it has a node left: the edit has
+# set_parent take an emptied cluster off the list, where it is the last.
+edit "${gv}/lib/dotgen/rank.c" \
+  's/^  node_induce(p, g);$/& if (agfstnode(g) == NULL) GD_n_cluster(p)--;/' \
+  '^  node_induce(p, g); if (agfstnode(g) == NULL) GD_n_cluster(p)--;$' \
+  "set_parent's end"
+
 apply cluster-ranks.patch "${gv}/lib/dotgen/cluster.c" e621c99315bf80dd65ebc0db0b52e9f233349d4b41cbad80fc40a0aea3436fb3 \
   'packcloser: a node left on a rank the cluster does not have'
 

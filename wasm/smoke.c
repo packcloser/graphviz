@@ -716,6 +716,35 @@ static int a_node_below_its_cluster(GVC_t *gvc) {
   return 0;
 }
 
+/* cluster_2's two nodes are cluster_1's too, and newrank, which gives a node
+ * to the first of two such clusters, kept cluster_2 with no node and ranks
+ * from INT_MAX to -1: an assertion in merge_ranks. */
+static int a_cluster_emptied_by_another(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph G6783 { newrank=true; compound=true; remincross=false;"
+      " n0; n1; n2; n3; n4;"
+      " subgraph cluster_0 { n1; n4;"
+      " subgraph cluster_1 { label=\"C1\"; n2; n3; n1;"
+      " n3 -> n0 [constraint=false, ltail=cluster_0]; }"
+      " subgraph cluster_2 { n0; n0 -> n3 [ltail=cluster_0];"
+      " n0 -> n3 [lhead=cluster_2]; } }"
+      " subgraph cluster_empty { }"
+      " n0 -> n3 [constraint=false]; n0 -> n3 [dir=none]; }");
+  if (graph == NULL) {
+    fputs("a cluster emptied by another: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  if (agreseterrors() != 0) {
+    fputs("a cluster emptied by another: dot reported an error\n", stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 /* What dot kept of a layout after gvFreeLayout, a graph for each: what an
  * edge into a cluster holds; an edge of a chain between a cluster and a node
  * more than a rank away; a cluster's matrices of flat edges; the graph's own
@@ -931,6 +960,7 @@ int main(void) {
       an_edge_in_two_components(gvc) != 0 ||
       flat_edges_with_ports_concentrated(gvc) != 0 ||
       a_node_below_its_cluster(gvc) != 0 ||
+      a_cluster_emptied_by_another(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||
