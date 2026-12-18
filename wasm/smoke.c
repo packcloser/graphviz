@@ -684,6 +684,38 @@ static int flat_edges_with_ports_concentrated(GVC_t *gvc) {
   return 0;
 }
 
+/* A rank set takes n2 from the inner cluster after the cluster was ranked,
+ * and n1, left in it, stands a rank below the ranks the cluster kept: the
+ * cluster's leader for that rank was read where there is none. */
+static int a_node_below_its_cluster(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph G360 { concentrate=true; n0; n1; n2;"
+      " subgraph cluster_0 { n0; subgraph cluster_1 { n1; n2; n2; } }"
+      " { rank=same; n0; n2; n0 -> n2; }"
+      " n2 -> n1 [minlen=3]; n1 -> n1; n1 -> n1 [headport=s]; }");
+  if (graph == NULL) {
+    fputs("a node below its cluster: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  if (agreseterrors() != 0) {
+    fputs("a node below its cluster: dot reported an error\n", stderr);
+    return 1;
+  }
+  Agraph_t *inner = agsubg(agsubg(graph, "cluster_0", 0), "cluster_1", 0);
+  Agnode_t *n1 = agnode(graph, "n1", 0);
+  if (inner == NULL || n1 == NULL || GD_minrank(inner) != ND_rank(n1) ||
+      GD_maxrank(inner) != ND_rank(n1)) {
+    fputs("a node below its cluster: the cluster's ranks are not its node's\n",
+          stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 /* What dot kept of a layout after gvFreeLayout, a graph for each: what an
  * edge into a cluster holds; an edge of a chain between a cluster and a node
  * more than a rank away; a cluster's matrices of flat edges; the graph's own
@@ -898,6 +930,7 @@ int main(void) {
       a_node_in_two_components(gvc) != 0 ||
       an_edge_in_two_components(gvc) != 0 ||
       flat_edges_with_ports_concentrated(gvc) != 0 ||
+      a_node_below_its_cluster(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||

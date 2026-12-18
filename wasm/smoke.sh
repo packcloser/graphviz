@@ -10,6 +10,7 @@
 # for one with no node, for a graph with a rank that has no node and for one
 # with a node in two components, from concentrate for one with an edge in
 # two components and for two edges with ports between nodes side by side,
+# to lay out a cluster a rank set left with a node below its ranks,
 # to free a packed layout that failed, to get one drawing from fdp for one graph
 # wherever the allocator puts it and one from sfdp and from neato's mode=hier
 # however many layouts came before, to lay out and free two labelled subgraphs
@@ -109,6 +110,7 @@ echo "the dot engine: a graph left with a rank that has no node is laid out"
 echo "the dot engine: newrank with pack and a node in two components is laid out"
 echo "the dot engine: concentrate with pack and an edge in two components is laid out"
 echo "the dot engine: concentrate draws each edge with ports between two nodes side by side"
+echo "the dot engine: a cluster left with a node below its ranks is laid out on that node's rank"
 echo "the dot engine: a packed layout given up is freed, and its components are out of the graph"
 echo "the fdp engine: one graph, forty heaps, one drawing"
 echo "the sfdp engine and neato's mode=hier: one graph, three layouts each, one drawing"

@@ -1,0 +1,16 @@
+--- lib/dotgen/cluster.c
++++ lib/dotgen/cluster.c
+@@ -366,6 +366,13 @@
+         }
+       }
+     }
++    /* packcloser: a node left on a rank the cluster does not have: the
++     * cluster's ranks are counted again from the nodes it still has */
++    for (n = agfstnode(clust); n; n = agnxtnode(clust, n))
++      if (ND_rank(n) < GD_minrank(clust) || ND_rank(n) > GD_maxrank(clust)) {
++        dot_scan_ranks(clust);
++        break;
++      }
+   }
+ }
+ 

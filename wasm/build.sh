@@ -443,6 +443,17 @@ edit "${gv}/lib/dotgen/cluster.c" \
 apply cluster-slots.patch "${gv}/lib/dotgen/cluster.c" 5a2df11fc325c683d15c3006f225c1bc6ed7f8e7ec48ef5f1989365e2ce275b1 \
   'packcloser: a rank with no room for the slots takes none'
 
+# A cluster's ranks are those its nodes had when it was ranked by itself,
+# moved by the rank its leader ends on. A rank set that takes one of its nodes
+# afterwards moves that node without the others, and mark_clusters (same
+# file) takes it out of the cluster: a node left in the cluster can then
+# stand on a rank the cluster does not have, and build_skeleton read the
+# cluster's leader for that rank, past the leaders it made or null. The patch
+# has mark_clusters count such a cluster's ranks again from the nodes it
+# still has. Applied to cluster.c as cluster-slots.patch left it.
+apply cluster-ranks.patch "${gv}/lib/dotgen/cluster.c" e621c99315bf80dd65ebc0db0b52e9f233349d4b41cbad80fc40a0aea3436fb3 \
+  'packcloser: a node left on a rank the cluster does not have'
+
 # dot notes which nodes of a rank a flat edge orders in a matrix a rank, made
 # for the graph and for each cluster as its crossings are counted, and freed
 # for the graph alone: a cluster's stayed, 13 bytes and up a rank a layout.
