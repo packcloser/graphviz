@@ -445,6 +445,16 @@ edit "${gv}/lib/dotgen/position.c" \
   '^  const int ranked = rank(g, 2, nsiter2(g)); if (ranked == 2) { remove_aux_edges(g); return ranked; } if (ranked) {' \
   "dot_position's ranking of the nodes from left to right"
 
+# connectGraph (same file) ties a rank none of whose nodes has an edge to
+# another rank to the next rank's first node, or the one before for the last
+# rank, and asserts there is one. newrank with pack can leave a rank between
+# two others with no node, and a graph can have one rank: the assertion, or
+# a read before the ranks. The patch takes the first node of the nearest
+# rank that has one, the one after first, and ties nothing when there is
+# none. Applied to position.c as the edits above left it.
+apply connect-rank.patch "${gv}/lib/dotgen/position.c" 79244de75ab4ee99c8f778f469608c2bdfcfc291d391c58f63006ce9e506a5fe \
+  'packcloser: the nearest rank that has a node, the one after first'
+
 # newrank (lib/dotgen/rank.c) asks dot_lca for the cluster two nodes share,
 # which walks up from each node's cluster by GD_parent. The graph being
 # laid out is the top of that walk when it is the root; a component of a
