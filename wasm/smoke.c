@@ -615,6 +615,42 @@ static int a_node_in_two_components(GVC_t *gvc) {
   return 0;
 }
 
+/* The same components share edges, and with concentrate an edge kept the
+ * mark of one merged away that the component before gave it: the next one
+ * made it a chain, and whatever follows a chain back to its edge read on
+ * through NULL, which here is no trap: the splines found no edge at the
+ * chain's end, and the layout was an error. */
+static int an_edge_in_two_components(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph G873 { concentrate=true; pack=8; searchsize=3;"
+      " subgraph cluster_0 { n1; n5; n6;"
+      " subgraph cluster_5 { n7; n2 -> n1 [minlen=2, sametail=t1]; }"
+      " n6 -> n7; }"
+      " subgraph cluster_6 { label=\"C6\"; }"
+      " subgraph cluster_1 { n0; n6; n2 -> n0 [weight=0]; }"
+      " subgraph cluster_4 { label=\"C4\"; n4; }"
+      " subgraph cluster_3 { label=\"C3\"; n2; n3; n1;"
+      " { rank=same; n1; n2; n1 -> n2; }"
+      " n7 -> n6 [headport=w, sametail=t1]; }"
+      " subgraph cluster_2 { n0 -> n0; }"
+      " n6 -> n7; n6 -> n7 [tailport=s]; n0 -> n1; n0 -> n2;"
+      " n0 -> n1 [headport=w, constraint=false, dir=none];"
+      " n7 -> n6 [constraint=false]; n0 -> n0; }");
+  if (graph == NULL) {
+    fputs("an edge in two components: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  if (agreseterrors() != 0) {
+    fputs("an edge in two components: dot reported an error\n", stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 /* What dot kept of a layout after gvFreeLayout, a graph for each: what an
  * edge into a cluster holds; an edge of a chain between a cluster and a node
  * more than a rank away; a cluster's matrices of flat edges; the graph's own
@@ -827,6 +863,7 @@ int main(void) {
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||
+      an_edge_in_two_components(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||
