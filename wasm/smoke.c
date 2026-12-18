@@ -20,6 +20,9 @@
  * that has no node, and one left with a rank that has none: layouts, where
  * assertions stopped them. And one whose clusters put a node in two
  * components: a layout, where dot read a node of constraints it had freed.
+ * And one that sets pack and fails in its first component: the layout is
+ * freed and the graph has the subgraphs it had, where the components stayed
+ * in it and freeing read edges dot had not made ready.
  * And it lays one graph
  * out with fdp forty times, the
  * heap left with other holes before each: fdp ordered things by the addresses
@@ -360,6 +363,48 @@ static int a_rank_with_no_node(GVC_t *gvc) {
   }
   gvFreeLayout(gvc, graph);
   agclose(graph);
+  return 0;
+}
+
+/* A graph that sets pack is laid out a component at a time, and each is
+ * made ready as its turn comes. When one fails, the ones after it never
+ * were, and freeing the layout read what dot keeps for an edge in an edge
+ * that had none of it. */
+static int a_packed_layout_given_up(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph F1085 { pack=8; subgraph cluster_0 { c0_1; c0_0;"
+      " { rank=same; c0_1 -> c0_0; } } c0_0 -> c0_1; c0_2 -> c0_1;"
+      " c0_0 -> c0_3;"
+      " { rank=same; c0_3 -> c0_0; c0_3 -> c0_2; c0_3 -> c0_0; }"
+      " subgraph cluster_1 { c1_0; c1_2; c1_1;"
+      " { rank=same; c1_0 -> c1_2; } } c1_0 -> c1_1; c1_1 -> c1_2;"
+      " c1_2 -> c1_3; c1_3 -> c1_4;"
+      " { rank=same; c1_2 -> c1_0; c1_0 -> c1_2; c1_2 -> c1_0; }"
+      " c1_1 -> c1_4; c1_1 -> c1_0 [constraint=false];"
+      " c1_1 -> c1_2 [label=\"e\"]; subgraph cluster_0 { c0_3; } }");
+  if (graph == NULL) {
+    fputs("packed: no graph read\n", stderr);
+    return 1;
+  }
+  int subgraphs = 0;
+  for (Agraph_t *sub = agfstsubg(graph); sub != NULL; sub = agnxtsubg(sub)) {
+    subgraphs++;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  if (agreseterrors() == 0) {
+    fputs("packed: dot reported no error\n", stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  for (Agraph_t *sub = agfstsubg(graph); sub != NULL; sub = agnxtsubg(sub)) {
+    subgraphs--;
+  }
+  agclose(graph);
+  if (subgraphs != 0) {
+    fputs("packed: the layout left its components in the graph\n", stderr);
+    return 1;
+  }
   return 0;
 }
 
@@ -782,6 +827,7 @@ int main(void) {
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||
+      a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||
       labelled_subgraphs_laid_out(gvc) != 0 ||
