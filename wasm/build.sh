@@ -349,6 +349,22 @@ edit "${gv}/lib/dotgen/dotinit.c" \
 apply pack-failed.patch "${gv}/lib/dotgen/dotinit.c" d3a0330bafc3a607863e280584d32d86ae0c86dcdfd1ff5476fdf995f60f53e7 \
   'packcloser: a failed layout of a packed graph leaves the components it did not reach unprepared'
 
+# concentrate's rebuild_vlists (same file) counts each cluster's ranks again
+# from its nodes (dot_scan_ranks, lib/dotgen/rank.c). A cluster whose nodes a
+# rank set or another cluster took has none: its ranks became INT_MAX to -1,
+# and dot_compute_bb read the root's rank -1 for its box. dot_scan_ranks
+# leaves a graph with no node the ranks it had, and rebuild_vlists, which
+# fails a rank with no leader, gives such a cluster's ranks no nodes instead.
+# After merged-free.patch, which is applied to conc.c by digest.
+edit "${gv}/lib/dotgen/rank.c" \
+  's/^  node_t \*n, \*leader = NULL;$/& if (agfstnode(g) == NULL) return;/' \
+  '^  node_t \*n, \*leader = NULL; if (agfstnode(g) == NULL) return;$' \
+  "dot_scan_ranks' start"
+edit "${gv}/lib/dotgen/conc.c" \
+  's/^    if (lead == NULL) {$/    if (lead == NULL \&\& agfstnode(g) == NULL) { GD_rank(g)[r].n = 0; continue; } if (lead == NULL) {/' \
+  '^    if (lead == NULL && agfstnode(g) == NULL) { GD_rank(g)\[r\]\.n = 0; continue; } if (lead == NULL) {$' \
+  "rebuild_vlists' test of a rank's leader"
+
 # An edge between a cluster and a node outside it that spans more than one
 # rank is a chain of edges to the cluster's stand-in. map_path, which ends the
 # chain on the node the cluster really has, makes the new first or last edge
