@@ -1,0 +1,31 @@
+--- lib/dotgen/dotsplines.c
++++ lib/dotgen/dotsplines.c
+@@ -1207,14 +1207,20 @@
+   setEdgeType(auxg, et);
+   dot_init_node_edge(auxg);
+ 
++  /* packcloser: the layout of the two nodes merges no edge away, whatever the
++   * graph's concentrate: each edge here is copied its spline from it */
++  const bool concentrate = Concentrate;
++  Concentrate = false;
+   dot_rank(auxg);
+   const int r = dot_mincross(auxg);
+   if (r != 0) {
++    Concentrate = concentrate;
+     return r;
+   }
+   {
+     const int rc = dot_position(auxg);
+     if (rc != 0) {
++      Concentrate = concentrate;
+       return rc;
+     }
+   }
+@@ -1234,6 +1240,7 @@
+   }
+   dot_sameports(auxg);
+   const int rc = dot_splines_(auxg, 0);
++  Concentrate = concentrate;
+   if (rc != 0) {
+     return rc;
+   }
