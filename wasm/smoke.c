@@ -18,7 +18,9 @@
  * have. And one that sets pack and newrank, with a node in a cluster and
  * one in none: a layout, where dot did not come back. And one with a cluster
  * that has no node, and one left with a rank that has none: layouts, where
- * assertions stopped them. And it lays one graph
+ * assertions stopped them. And one whose clusters put a node in two
+ * components: a layout, where dot read a node of constraints it had freed.
+ * And it lays one graph
  * out with fdp forty times, the
  * heap left with other holes before each: fdp ordered things by the addresses
  * of its nodes, and drew the graph two ways. And it lays out two labelled
@@ -540,6 +542,34 @@ static int clusters_sharing_nodes_laid_out(GVC_t *gvc) {
   return 0;
 }
 
+/* Clusters that share nodes make components that share nodes, for a graph
+ * that sets pack, and a node is ranked once for each. newrank left a node
+ * the set and the stand-in it had in the component before, the stand-in
+ * freed with that component's constraints, and read through it. The freed
+ * blocks are kept, as above, so that the read finds them overwritten. */
+static int a_node_in_two_components(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph { newrank=true; pack=8;"
+      " subgraph cluster_a { m; n; }"
+      " subgraph cluster_b { n; k; n -> k; }"
+      " { rank=same; m; n; } }");
+  if (graph == NULL) {
+    fputs("two components: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  freed_is_kept = 1;
+  gvLayout(gvc, graph, "dot");
+  freed_is_kept = 0;
+  if (agreseterrors() != 0) {
+    fputs("two components: dot reported an error\n", stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 /* What dot kept of a layout after gvFreeLayout, a graph for each: what an
  * edge into a cluster holds; an edge of a chain between a cluster and a node
  * more than a rank away; a cluster's matrices of flat edges; the graph's own
@@ -751,6 +781,7 @@ int main(void) {
       constraints_in_a_circle(gvc) != 0 ||
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
+      a_node_in_two_components(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||
       labelled_subgraphs_laid_out(gvc) != 0 ||
