@@ -379,6 +379,19 @@ edit "${gv}/lib/dotgen/dotinit.c" \
   '^    common_init_edge(e); ED_edge_type(e) = NORMAL; ED_conc_opp_flag(e) = false;$' \
   "dot_init_edge's start"
 
+# Edges with ports between two nodes side by side in a rank get their splines
+# from a layout of those two nodes alone (make_flat_adj_edges,
+# lib/dotgen/dotsplines.c), an edge there for each. Concentrate is one flag
+# for the process: with it set, that layout merged the edges with the same
+# ports into one and drew only that one, and the spline of each of the others
+# was read through NULL. It merged away, too, the edge of weight 10000 that
+# holds the two nodes in line there, when the edge before it has no head port
+# and no label. The patch has that layout run with the flag off, and puts it
+# back: such edges are drawn as without concentrate, which moves some of them
+# from where dot draws them.
+apply flat-adjacent.patch "${gv}/lib/dotgen/dotsplines.c" 7d991f7d3d0906b0cbf3ff561c5c1888c52d7ffcd2ea8ae5d8ab5f288fd20261 \
+  'packcloser: the layout of the two nodes merges no edge away'
+
 # An edge between a cluster and a node outside it that spans more than one
 # rank is a chain of edges to the cluster's stand-in. map_path, which ends the
 # chain on the node the cluster really has, makes the new first or last edge

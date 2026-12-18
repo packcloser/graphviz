@@ -651,6 +651,39 @@ static int an_edge_in_two_components(GVC_t *gvc) {
   return 0;
 }
 
+/* Two edges with the same port between two nodes side by side in a rank:
+ * concentrate merged them in the layout of the two nodes that draws them,
+ * and the second was copied a spline that layout never made. */
+static int flat_edges_with_ports_concentrated(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph { concentrate=true; { rank=same; a; b; }"
+      " a -> b [tailport=n]; a -> b [tailport=n]; }");
+  if (graph == NULL) {
+    fputs("flat edges with ports: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  if (agreseterrors() != 0) {
+    fputs("flat edges with ports: dot reported an error\n", stderr);
+    return 1;
+  }
+  for (Agnode_t *node = agfstnode(graph); node != NULL;
+       node = agnxtnode(graph, node)) {
+    for (Agedge_t *edge = agfstout(graph, node); edge != NULL;
+         edge = agnxtout(graph, edge)) {
+      if (ED_spl(edge) == NULL || ED_spl(edge)->size != 1 ||
+          ED_spl(edge)->list[0].size != 4) {
+        fputs("flat edges with ports: an edge is not one curve\n", stderr);
+        return 1;
+      }
+    }
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 /* What dot kept of a layout after gvFreeLayout, a graph for each: what an
  * edge into a cluster holds; an edge of a chain between a cluster and a node
  * more than a rank away; a cluster's matrices of flat edges; the graph's own
@@ -864,6 +897,7 @@ int main(void) {
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||
       an_edge_in_two_components(gvc) != 0 ||
+      flat_edges_with_ports_concentrated(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||
