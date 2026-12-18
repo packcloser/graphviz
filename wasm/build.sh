@@ -417,6 +417,17 @@ edit "${gv}/lib/dotgen/mincross.c" \
   '^      GD_rankleader(g)\[r\] = NULL; for (int k = 0; k < GD_rank(g)\[r\]\.n; k++) { node_t \*own = ' \
   "save_vlist's taking of a rank's leader"
 
+# separate_subclust (lib/dotgen/position.c) sets two sibling clusters that
+# share ranks side by side, in the order of the nodes that stand first for
+# each in the first rank they share. A cluster a rank set or another cluster
+# took nodes from can have none there, and its place in the root's rank is
+# then where its stand-in stood: the node there is another's, or, at the end
+# of the rank, a null, which was read through. The patch orders the two by
+# those places, which is the order of the nodes standing there, and follows
+# neither; a place outside the root's rank leaves the two not set apart.
+apply subclust-place.patch "${gv}/lib/dotgen/position.c" 807176d04f5a08eb8bff4d22556f51f906826eb495a83b0ca60fae3b48ec2dcd \
+  "packcloser: by the place each holds in the root's rank, never by the node there"
+
 # neato's smart start (start=self) keeps for each node that is not a pivot
 # its distance to every pivot, in arrays it makes n long, n the number of
 # nodes. It is asked for 40 pivots whatever the graph, so a graph with fewer

@@ -1,0 +1,29 @@
+--- lib/dotgen/position.c
++++ lib/dotgen/position.c
+@@ -23,6 +23,7 @@
+ #include <dotgen/dot.h>
+ #include <math.h>
+ #include <stdbool.h>
++#include <stdint.h>
+ #include <stdlib.h>
+ #include <util/alloc.h>
+ #include <util/gv_math.h>
+@@ -480,8 +481,16 @@
+       }
+       if (GD_maxrank(low) < GD_minrank(high))
+         continue;
+-      if (ND_order(GD_rank(low)[GD_minrank(high)].v[0]) <
+-          ND_order(GD_rank(high)[GD_minrank(high)].v[0])) {
++      /* packcloser: by the place each holds in the root's rank, never by the node there */
++      const int shared = GD_minrank(high);
++      const uintptr_t first = (uintptr_t)GD_rank(dot_root(g))[shared].v;
++      const uintptr_t room = (uintptr_t)GD_rank(dot_root(g))[shared].n * sizeof(node_t *);
++      const uintptr_t low_at = (uintptr_t)GD_rank(low)[shared].v;
++      const uintptr_t high_at = (uintptr_t)GD_rank(high)[shared].v;
++      if (first == 0 || low_at < first || low_at - first > room ||
++          high_at < first || high_at - first > room)
++        continue;
++      if (low_at < high_at) {
+         left = low;
+         right = high;
+       } else {
