@@ -428,6 +428,23 @@ edit "${gv}/lib/dotgen/mincross.c" \
 apply subclust-place.patch "${gv}/lib/dotgen/position.c" 807176d04f5a08eb8bff4d22556f51f906826eb495a83b0ca60fae3b48ec2dcd \
   "packcloser: by the place each holds in the root's rank, never by the node there"
 
+# Network simplex (lib/common/ns.c) starts from a ranking that takes the
+# constraints in order, which constraints that go round in a circle do not
+# have: init_rank says "trouble in init_rank" and rank2 went on as if it had
+# one. dot's constraints on where nodes stand from left to right can go round
+# for clusters that overlap, and it then drew edges through a layout with no
+# such places, reading a null. The patch has rank2 give the graph up there
+# with the 2 its comment keeps for "something seriously wrong", and
+# dot_position (lib/dotgen/position.c) takes that for the layout's failure,
+# the edges it made for the constraints taken off first as they are after a
+# ranking.
+apply init-rank.patch "${gv}/lib/common/ns.c" a605c79af5e91866bf84f06eb49930f7b767f95f0f24a4edea8d1fbf08afc3fe \
+  'packcloser: false when the constraints go round in a circle'
+edit "${gv}/lib/dotgen/position.c" \
+  's|^  if (rank(g, 2, nsiter2(g))) { /\* LR balance == 2 \*/$|  const int ranked = rank(g, 2, nsiter2(g)); if (ranked == 2) { remove_aux_edges(g); return ranked; } if (ranked) { /* LR balance == 2 */|' \
+  '^  const int ranked = rank(g, 2, nsiter2(g)); if (ranked == 2) { remove_aux_edges(g); return ranked; } if (ranked) {' \
+  "dot_position's ranking of the nodes from left to right"
+
 # neato's smart start (start=self) keeps for each node that is not a pivot
 # its distance to every pivot, in arrays it makes n long, n the number of
 # nodes. It is asked for 40 pivots whatever the graph, so a graph with fewer
