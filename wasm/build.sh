@@ -365,6 +365,20 @@ edit "${gv}/lib/dotgen/conc.c" \
   '^    if (lead == NULL && agfstnode(g) == NULL) { GD_rank(g)\[r\]\.n = 0; continue; } if (lead == NULL) {$' \
   "rebuild_vlists' test of a rank's leader"
 
+# With concentrate, class2 (lib/dotgen/class2.c) marks an edge it merges into
+# another as IGNORED, and the edge it is merged into as carrying its opposite.
+# A graph that sets pack is laid out a component at a time, and clusters that
+# share nodes make components that share edges: an edge kept the mark the
+# component before gave it, and where the next one made it a chain of virtual
+# edges, mincross and the splines, which follow a chain back to an edge that
+# is not marked, read on through NULL. dot_init_edge, which makes an edge
+# ready for each component it is in, takes both marks off.
+# After pack-failed.patch, which is applied to dotinit.c by digest.
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/^    common_init_edge(e);$/& ED_edge_type(e) = NORMAL; ED_conc_opp_flag(e) = false;/' \
+  '^    common_init_edge(e); ED_edge_type(e) = NORMAL; ED_conc_opp_flag(e) = false;$' \
+  "dot_init_edge's start"
+
 # An edge between a cluster and a node outside it that spans more than one
 # rank is a chain of edges to the cluster's stand-in. map_path, which ends the
 # chain on the node the cluster really has, makes the new first or last edge
