@@ -16,7 +16,8 @@
  * it. And a third, whose constraints on where nodes stand go round in a
  * circle: an error, where dot went on and read what the layout did not
  * have. And one that sets pack and newrank, with a node in a cluster and
- * one in none: a layout, where dot did not come back. And it lays one graph
+ * one in none: a layout, where dot did not come back. And one with a cluster
+ * that has no node: a layout, where an assertion stopped it. And it lays one graph
  * out with fdp forty times, the
  * heap left with other holes before each: fdp ordered things by the addresses
  * of its nodes, and drew the graph two ways. And it lays out two labelled
@@ -301,6 +302,30 @@ static int no_cluster_over_a_cluster(GVC_t *gvc) {
   gvLayout(gvc, graph, "dot");
   if (agreseterrors() != 0) {
     fputs("no cluster over: dot reported an error\n", stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
+/* A cluster with no node is a component of its own for a graph that sets
+ * pack, and newrank ranked its no nodes with a count that went below zero:
+ * an assertion. */
+static int a_component_with_no_node(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph G3286 { newrank=true; pack=8; n0; n1; n2; n3; n4;"
+      " subgraph cluster_0 { n1; n2; n3; n4; }"
+      " subgraph cluster_empty { } n2 -> n3 [dir=back]; n0 -> n4;"
+      " n1 -> n3; n1 -> n3 [samehead=h1]; }");
+  if (graph == NULL) {
+    fputs("no node: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  if (agreseterrors() != 0) {
+    fputs("no node: dot reported an error\n", stderr);
     return 1;
   }
   gvFreeLayout(gvc, graph);
@@ -696,7 +721,8 @@ int main(void) {
   }
   if (a_rank_too_full(gvc) != 0 || a_rank_with_no_room(gvc) != 0 ||
       constraints_in_a_circle(gvc) != 0 ||
-      no_cluster_over_a_cluster(gvc) != 0 || fdp_whatever_the_heap(gvc) != 0 ||
+      no_cluster_over_a_cluster(gvc) != 0 ||
+      a_component_with_no_node(gvc) != 0 || fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||
       labelled_subgraphs_laid_out(gvc) != 0 ||
       clusters_sharing_nodes_laid_out(gvc) != 0 || dot_keeps_nothing(gvc) != 0) {

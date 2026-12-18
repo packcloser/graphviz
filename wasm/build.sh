@@ -457,6 +457,17 @@ edit "${gv}/lib/dotgen/rank.c" \
   '^    if (c1 == NULL || (c0 != NULL && GD_level(c0) >= GD_level(c1)))$' \
   "dot_lca's choice of the side to walk up"
 
+# A cluster with no node is a component of its own for a graph that sets
+# pack, and dot lays each component out. newrank (dot2_rank) builds its
+# constraints from the nodes and hands network simplex none: feasible_tree
+# asserts on a count of nodes less one, and the code after it reads the first
+# node. dot's older ranking takes a graph with no node, and such a component
+# is ranked by it.
+edit "${gv}/lib/dotgen/rank.c" \
+  's/^  if (mapbool(agget(g, "newrank"))) {$/  if (agfstnode(g) != NULL \&\& mapbool(agget(g, "newrank"))) {/' \
+  '^  if (agfstnode(g) != NULL && mapbool(agget(g, "newrank"))) {$' \
+  "dot_rank's choice of a ranking"
+
 # neato's smart start (start=self) keeps for each node that is not a pivot
 # its distance to every pivot, in arrays it makes n long, n the number of
 # nodes. It is asked for 40 pivots whatever the graph, so a graph with fewer
