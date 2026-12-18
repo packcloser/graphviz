@@ -445,6 +445,18 @@ edit "${gv}/lib/dotgen/position.c" \
   '^  const int ranked = rank(g, 2, nsiter2(g)); if (ranked == 2) { remove_aux_edges(g); return ranked; } if (ranked) {' \
   "dot_position's ranking of the nodes from left to right"
 
+# newrank (lib/dotgen/rank.c) asks dot_lca for the cluster two nodes share,
+# which walks up from each node's cluster by GD_parent. The graph being
+# laid out is the top of that walk when it is the root; a component of a
+# graph that sets pack is not, its outermost clusters have no parent and a
+# node outside them no cluster, and dot_lca read the level and the parent of
+# that null: a crash in a process, and under wasm a walk that did not end.
+# A null there is the top: the other side walks up to it.
+edit "${gv}/lib/dotgen/rank.c" \
+  's/^    if (GD_level(c0) >= GD_level(c1))$/    if (c1 == NULL || (c0 != NULL \&\& GD_level(c0) >= GD_level(c1)))/' \
+  '^    if (c1 == NULL || (c0 != NULL && GD_level(c0) >= GD_level(c1)))$' \
+  "dot_lca's choice of the side to walk up"
+
 # neato's smart start (start=self) keeps for each node that is not a pivot
 # its distance to every pivot, in arrays it makes n long, n the number of
 # nodes. It is asked for 40 pivots whatever the graph, so a graph with fewer

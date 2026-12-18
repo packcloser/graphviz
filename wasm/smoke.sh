@@ -5,7 +5,8 @@
 # lacks one of its nodes, to put two nodes one before the other and back and
 # walk every node, to copy attributes where none is declared, to get an error from dot for a graph that
 # fills a rank past its room, for one that moves a cluster's nodes into a
-# rank with none and for one whose constraints go round in a circle, to get one drawing from fdp for one graph
+# rank with none and for one whose constraints go round in a circle, to get
+# a layout from dot's newrank for a component with a node in no cluster, to get one drawing from fdp for one graph
 # wherever the allocator puts it and one from sfdp and from neato's mode=hier
 # however many layouts came before, to lay out and free two labelled subgraphs
 # of one root over and over, to lay out graphs whose clusters share nodes
@@ -48,7 +49,8 @@ echo "linked: $(wc -c < "${work}/smoke.wasm" | tr -d ' ') bytes"
 cat > "${work}/fixture.dot" <<'GRAPH'
 digraph G { a -> b; b -> c [label="x"]; subgraph cluster_0 { c; d } n [label=<<b>h</b>>] }
 GRAPH
-wasmtime run -C cache=n "${work}/smoke.wasm" < "${work}/fixture.dot" > "${work}/got.plain" 2> "${work}/got.err" || {
+# The limit is for a check that does not come back: the run takes seconds.
+wasmtime run -C cache=n -W timeout=600s "${work}/smoke.wasm" < "${work}/fixture.dot" > "${work}/got.plain" 2> "${work}/got.err" || {
   cat "${work}/got.err" >&2
   echo "the program failed" >&2
   exit 1
@@ -97,6 +99,7 @@ echo "the dot engine: a rank filled past its room, by the first component or a l
 echo "the dot engine: a node of a rank its cluster does not have is an error, before the rank is read"
 echo "the dot engine: a cluster's nodes moved into a rank with no room is an error too"
 echo "the dot engine: constraints that go round in a circle are an error, and the next layout runs"
+echo "the dot engine: newrank with pack and a node outside every cluster is laid out"
 echo "the fdp engine: one graph, forty heaps, one drawing"
 echo "the sfdp engine and neato's mode=hier: one graph, three layouts each, one drawing"
 echo "the dot engine: two labelled subgraphs of one root laid out and freed, eight times over"
