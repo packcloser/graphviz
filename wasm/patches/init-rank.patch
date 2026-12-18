@@ -1,0 +1,42 @@
+--- lib/common/ns.c
++++ lib/common/ns.c
+@@ -142,7 +142,8 @@
+   ND_tree_in(n).list[ND_tree_in(n).size] = NULL;
+ }
+ 
+-static void init_rank(network_simplex_ctx_t *ctx) {
++/* packcloser: false when the constraints go round in a circle */
++static bool init_rank(network_simplex_ctx_t *ctx) {
+   edge_t *e;
+ 
+   LIST(node_t *) Q = {0};
+@@ -165,13 +166,15 @@
+         LIST_PUSH_BACK(&Q, aghead(e));
+     }
+   }
+-  if (ctr != ctx->N_nodes) {
++  const bool ranked = ctr == ctx->N_nodes;
++  if (!ranked) {
+     agerrorf("trouble in init_rank\n");
+     for (node_t *v = GD_nlist(ctx->G); v; v = ND_next(v))
+       if (ND_priority(v))
+         agerr(AGPREV, "\t%s %d\n", agnameof(v), ND_priority(v));
+   }
+   LIST_FREE(&Q);
++  return ranked;
+ }
+ 
+ static edge_t *leave_edge(network_simplex_ctx_t *ctx) {
+@@ -1040,8 +1043,10 @@
+     start_timer();
+   }
+   bool feasible = init_graph(&ctx, g);
+-  if (!feasible)
+-    init_rank(&ctx);
++  if (!feasible && !init_rank(&ctx)) {
++    freeTreeList(&ctx, g);
++    return 2;
++  }
+ 
+   if (search_size >= 0)
+     ctx.Search_size = search_size;

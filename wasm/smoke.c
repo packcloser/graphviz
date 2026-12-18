@@ -13,7 +13,9 @@
  * for: the layout fails with an error and the program goes on, where an
  * assertion stopped it. And another, where a cluster's nodes are moved into
  * a rank with no room for them: an error too, where they were written past
- * it. And it lays one graph out with fdp forty times, the
+ * it. And a third, whose constraints on where nodes stand go round in a
+ * circle: an error, where dot went on and read what the layout did not
+ * have. And it lays one graph out with fdp forty times, the
  * heap left with other holes before each: fdp ordered things by the addresses
  * of its nodes, and drew the graph two ways. And it lays out two labelled
  * subgraphs of one root, each by itself, and frees them, eight times: dot
@@ -229,6 +231,50 @@ static int a_rank_with_no_room(GVC_t *gvc) {
   if (agreseterrors() == 0) {
     fputs("no room: dot reported no error\n", stderr);
     return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
+/* Clusters that overlap once more, here into constraints on where nodes
+ * stand from left to right that go round in a circle. Graphviz says so and
+ * goes on to draw the edges of a layout that has no such places. */
+static int constraints_in_a_circle(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph G10879 { n0; n1; n2; n3; n4; n5; n6; n7; n8; subgraph"
+      " cluster_0 { n3; n7; { rank=sink; n3; n7; n3 -> n7; } subgraph"
+      " cluster_2 { subgraph cluster_5 { n4; n5; } } subgraph"
+      " cluster_3 { label=\"C3\"; n1; n2; { rank=same; n2; n1; n2 ->"
+      " n1; } } n3 -> n5; n3 -> n5; } subgraph cluster_6 { n8; n8 ->"
+      " n4 [constraint=false]; } subgraph cluster_1 { n0; } subgraph"
+      " cluster_4 { label=\"C4\"; n6; } { rank=same; n3; n5; n4; n3 ->"
+      " n5; } n8 -> n7 [tailport=w]; n3 -> n8; n8 -> n4; n5 -> n6"
+      " [label=\"L4\", xlabel=\"X4\", headport=s]; n5 -> n6; n8 -> n0"
+      " [xlabel=\"X6\"]; n5 -> n7; n3 -> n5 [sametail=t1]; n5 -> n3;"
+      " n0 -> n0 [headport=e, sametail=t1]; n2 -> n6 [label=\"L13\","
+      " tailport=e]; n2 -> n6 [weight=50]; n6 -> n0"
+      " [constraint=false]; n6 -> n5; n1 -> n0; n1 -> n0; n1 -> n2"
+      " [label=\"L19\", minlen=3]; n1 -> n2; n2 -> n1; }");
+  if (graph == NULL) {
+    fputs("a circle: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  if (agreseterrors() == 0) {
+    fputs("a circle: dot reported no error\n", stderr);
+    return 1;
+  }
+  for (Agnode_t *node = agfstnode(graph); node != NULL;
+       node = agnxtnode(graph, node)) {
+    for (Agedge_t *edge = agfstout(graph, node); edge != NULL;
+         edge = agnxtout(graph, edge)) {
+      if (ED_spl(edge) != NULL) {
+        fputs("a circle: dot drew an edge of the layout it gave up\n", stderr);
+        return 1;
+      }
+    }
   }
   gvFreeLayout(gvc, graph);
   agclose(graph);
@@ -622,7 +668,7 @@ int main(void) {
     return 1;
   }
   if (a_rank_too_full(gvc) != 0 || a_rank_with_no_room(gvc) != 0 ||
-      fdp_whatever_the_heap(gvc) != 0 ||
+      constraints_in_a_circle(gvc) != 0 || fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||
       labelled_subgraphs_laid_out(gvc) != 0 ||
       clusters_sharing_nodes_laid_out(gvc) != 0 || dot_keeps_nothing(gvc) != 0) {
