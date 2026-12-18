@@ -333,6 +333,22 @@ edit "${gv}/lib/dotgen/dotinit.c" \
   '^    extern void dot_free_merged(graph_t \*g); dot_free_merged(g); free_virtual_node_list(GD_nlist(g));$' \
   "dot_cleanup's freeing of the virtual nodes"
 
+# dot lays out a graph that sets pack a component at a time (doDot, same
+# file), and each component's nodes and edges are given what dot keeps for
+# them as its turn comes. When a component fails doDot returns with the
+# components still in the graph, what dot made for those it reached not
+# freed, and the nodes and edges of those it did not reach without dot's
+# record: dot_cleanup then read an edge's splines in whatever record the edge
+# had. The patch has doDot, at each of its three failures, free the virtual
+# nodes of the component that failed and each component's ranks, and take
+# every component out of the graph, and dot_cleanup pass over a node or an
+# edge that has no record of dot's. The virtual nodes of the components laid
+# out before stay, as after a layout that succeeds: a node in two components
+# links their lists, and walking each would walk freed nodes.
+# Applied to dotinit.c as the edits above left it.
+apply pack-failed.patch "${gv}/lib/dotgen/dotinit.c" d3a0330bafc3a607863e280584d32d86ae0c86dcdfd1ff5476fdf995f60f53e7 \
+  'packcloser: a failed layout of a packed graph leaves the components it did not reach unprepared'
+
 # An edge between a cluster and a node outside it that spans more than one
 # rank is a chain of edges to the cluster's stand-in. map_path, which ends the
 # chain on the node the cluster really has, makes the new first or last edge
