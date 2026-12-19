@@ -1,0 +1,11 @@
+description: "Graphviz built two ways from pinned sources, with expat: dot as a native program for Linux, Windows and macOS, and libgraphviz.a as a static library for wasm32-wasip1. Releases carry SBOMs and build provenance attestations."
+topics:
+  - build
+  - dot
+  - graphviz
+  - packaging
+  - static-library
+  - supply-chain
+  - wasi
+  - wasm
+  - webassembly
