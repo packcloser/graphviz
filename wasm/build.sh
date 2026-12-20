@@ -465,6 +465,19 @@ edit "${gv}/lib/dotgen/rank.c" \
 apply cluster-ranks.patch "${gv}/lib/dotgen/cluster.c" e621c99315bf80dd65ebc0db0b52e9f233349d4b41cbad80fc40a0aea3436fb3 \
   'packcloser: a node left on a rank the cluster does not have'
 
+# ordering makes edges of its own between the nodes it orders (FLATORDER),
+# which hold their order while crossings are counted and are freed after
+# (cleanup2). flat_reorder turns round a flat edge that the order it settled
+# on runs against, and turned these round as it does an edge of the graph:
+# flat_rev left the one it reversed among its tail's other edges, where
+# cleanup2 does not look, and the splines took it for an edge of the graph,
+# one with no attribute. flat_search, the other caller of flat_rev, drops
+# such an edge instead; the edit has flat_reorder drop it too, and free it.
+edit "${gv}/lib/dotgen/mincross.c" \
+  's/^              flat_rev(g, e);$/              if (ED_edge_type(e) == FLATORDER) { free(e->base.data); free(e); } else flat_rev(g, e);/' \
+  '^              if (ED_edge_type(e) == FLATORDER) { free(e->base.data); free(e); } else flat_rev(g, e);$' \
+  "flat_reorder's reversal of a flat edge"
+
 # dot notes which nodes of a rank a flat edge orders in a matrix a rank, made
 # for the graph and for each cluster as its crossings are counted, and freed
 # for the graph alone: a cluster's stayed, 13 bytes and up a rank a layout.
