@@ -786,9 +786,10 @@ static int an_ordering_edge_turned_round(GVC_t *gvc) {
  * A node in two clusters is an error dot reports and goes on from.
  *
  * ortho frees the maze in a second place: mkMaze does, when it cannot
- * partition it, and the edges go without a route. No graph tried has a
- * node's ND_alg read after that, so the last graph, one mkMaze gives up on,
- * is asked what its nodes hold: a cell before, nothing now. */
+ * partition it, and the edges go without a route, which is an error dot
+ * reports. No graph tried has a node's ND_alg read after that, so the last
+ * graph, one mkMaze gives up on, is asked what its nodes hold: a cell
+ * before, nothing now. */
 static int ortho_cells_forgotten(GVC_t *gvc) {
   static const char *const graphs[] = {
       "digraph G6666 { splines=ortho; pack=8; node"
@@ -842,7 +843,10 @@ static int ortho_cells_forgotten(GVC_t *gvc) {
     return 1;
   }
   gvLayout(gvc, graph, "dot");
-  agreseterrors();
+  if (agreseterrors() == 0) {
+    fputs("ortho's cells, no maze: dot reported no error\n", stderr);
+    return 1;
+  }
   int held = 0;
   for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
     if (AGDATA(n) != NULL && ND_alg(n) != NULL) {
@@ -854,6 +858,42 @@ static int ortho_cells_forgotten(GVC_t *gvc) {
   if (held != 0) {
     fprintf(stderr, "ortho's cells, no maze: %d nodes hold a freed cell\n",
             held);
+    return 1;
+  }
+  return 0;
+}
+
+/* An empty cluster is, to a graph that sets pack, a component with no node.
+ * ortho could make no maze of it, and dot gave the whole layout up without
+ * reporting an error: the nodes of the components after it had nothing of a
+ * layout, and a render read past them. There is nothing to route in it, and
+ * the graph is laid out as it is without splines=ortho. */
+static int ortho_given_no_node(GVC_t *gvc) {
+  Agraph_t *graph = agmemread("digraph E { splines=ortho; pack=8; a -> b;"
+                              " subgraph cluster_0 { } }");
+  if (graph == NULL) {
+    fputs("ortho, no node: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  int failed = agreseterrors() != 0;
+  int bare = 0;
+  for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+    if (aggetrec(n, "Agnodeinfo_t", 0) == NULL) {
+      bare++;
+    }
+  }
+  Agedge_t *e = agedge(graph, agnode(graph, "a", 0), agnode(graph, "b", 0),
+                       NULL, 0);
+  int routed = bare == 0 && e != NULL && ED_spl(e) != NULL;
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (failed || bare != 0 || !routed) {
+    fprintf(stderr,
+            "ortho, no node: error %d, %d nodes with no layout, edge routed"
+            " %d\n",
+            failed, bare, routed);
     return 1;
   }
   return 0;
@@ -1077,6 +1117,7 @@ int main(void) {
       a_cluster_emptied_by_another(gvc) != 0 ||
       an_ordering_edge_turned_round(gvc) != 0 ||
       ortho_cells_forgotten(gvc) != 0 ||
+      ortho_given_no_node(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||
