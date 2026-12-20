@@ -522,6 +522,27 @@ edit "${gv}/lib/dotgen/dotsplines.c" \
   '^      const int rc = orthoEdges(g, false); if (rc != 0) agerrorf("ortho: no maze could be made for %s, and its edges have no route\\n", agnameof(g));$' \
   "dot's call of orthoEdges with useLbls false"
 
+# A graph with a labelled edge is ranked with every edge twice as long and
+# half the rank separation, so that a label has a rank of its own between
+# its edge's ends; dot_rank does it for a graph whose own flag says it has
+# such a label (GD_has_labels), and position and splines go by the root's.
+# A graph that sets pack is laid out a component at a time, and a component
+# has no flag: the root's is set as each edge is initialised. So a packed
+# graph with a labelled edge was ranked singly and positioned and routed as
+# if doubly, and make_flat_edge, for a flat edge in rank 1, read the rank two
+# above it, which is before the first. The edits have doDot set the root's
+# flag before the first component is laid out, by the test common_init_edge
+# makes, and initSubg give it to each component: a packed graph's components
+# are ranked as the same graph is without pack.
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/^	    pinfo.doSplines = true;$/& { Agsym_t *const label = agattr_text(g, AGEDGE, "label", NULL); for (Agnode_t *n = label ? agfstnode(g) : NULL; n; n = agnxtnode(g, n)) for (Agedge_t *e = agfstout(g, n); e; e = agnxtout(g, e)) if (agxget(e, label)[0]) GD_has_labels(g) |= EDGE_LABEL; }/' \
+  '^	    pinfo.doSplines = true; { Agsym_t \*const label = agattr_text(g, AGEDGE, "label", NULL); for (Agnode_t \*n = label ? agfstnode(g) : NULL; n; n = agnxtnode(g, n)) for (Agedge_t \*e = agfstout(g, n); e; e = agnxtout(g, e)) if (agxget(e, label)\[0\]) GD_has_labels(g) |= EDGE_LABEL; }$' \
+  "doDot's start on a packed graph's components"
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/^    GD_fontnames(sg) = GD_fontnames(g);$/& GD_has_labels(sg) = GD_has_labels(g);/' \
+  '^    GD_fontnames(sg) = GD_fontnames(g); GD_has_labels(sg) = GD_has_labels(g);$' \
+  "initSubg's copying of the root's settings"
+
 # dot notes which nodes of a rank a flat edge orders in a matrix a rank, made
 # for the graph and for each cluster as its crossings are counted, and freed
 # for the graph alone: a cluster's stayed, 13 bytes and up a rank a layout.

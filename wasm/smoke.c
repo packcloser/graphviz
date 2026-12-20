@@ -899,6 +899,43 @@ static int ortho_given_no_node(GVC_t *gvc) {
   return 0;
 }
 
+/* A labelled edge has every rank of its graph doubled. With pack, dot ranked
+ * the components singly and positioned and routed them as if doubly, and a
+ * flat edge in rank 1 had the rank before the first read for it. The read
+ * does not trap here, so the check is of the ranks: a and b are as far apart
+ * with pack as without. */
+static int packed_label_ranks(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph P { a -> b [label=\"Label\"]; a -> c; c -> b; d -> e }",
+      "digraph P { pack=8; a -> b [label=\"Label\"]; a -> c; c -> b;"
+      " d -> e }",
+  };
+  double apart[2] = {0, 0};
+  for (size_t k = 0; k < 2; k++) {
+    Agraph_t *graph = agmemread(graphs[k]);
+    if (graph == NULL) {
+      fputs("packed labels: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    if (agreseterrors() != 0) {
+      fputs("packed labels: dot reported an error\n", stderr);
+      return 1;
+    }
+    apart[k] = ND_coord(agnode(graph, "a", 0)).y -
+               ND_coord(agnode(graph, "b", 0)).y;
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  if (apart[0] <= 0 || apart[0] != apart[1]) {
+    fprintf(stderr, "packed labels: a and b are %g apart, %g with pack\n",
+            apart[0], apart[1]);
+    return 1;
+  }
+  return 0;
+}
+
 /* What dot kept of a layout after gvFreeLayout, a graph for each: what an
  * edge into a cluster holds; an edge of a chain between a cluster and a node
  * more than a rank away; a cluster's matrices of flat edges; the graph's own
@@ -1118,6 +1155,7 @@ int main(void) {
       an_ordering_edge_turned_round(gvc) != 0 ||
       ortho_cells_forgotten(gvc) != 0 ||
       ortho_given_no_node(gvc) != 0 ||
+      packed_label_ranks(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||
