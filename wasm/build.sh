@@ -478,6 +478,26 @@ edit "${gv}/lib/dotgen/mincross.c" \
   '^              if (ED_edge_type(e) == FLATORDER) { free(e->base.data); free(e); } else flat_rev(g, e);$' \
   "flat_reorder's reversal of a flat edge"
 
+# ortho stands a cell of its maze in each node's ND_alg (mkMaze,
+# lib/ortho/maze.c) and frees the maze with the pointers still there. To dot
+# a node whose ND_alg is set is the stand-in of a flat edge's label, the
+# edge being what it points to. A graph that sets pack is laid out a
+# component at a time, and clusters that share nodes make components that
+# share them: the next component read an edge through the freed cell
+# (checkLabelOrder, make_LR_constraints), and newrank, which keeps a block
+# of its own there, freed the cell again (readout_levels). The maze is freed
+# in two places, by orthoEdges when it is done and by mkMaze itself when it
+# cannot partition the maze, orthoEdges then returning early: the edits have
+# orthoEdges clear each node's ND_alg at both.
+edit "${gv}/lib/ortho/ortho.c" \
+  's/^  freeMaze(mp);$/& for (node_t *n = agfstnode(g); n; n = agnxtnode(g, n)) ND_alg(n) = NULL;/' \
+  '^  freeMaze(mp); for (node_t \*n = agfstnode(g); n; n = agnxtnode(g, n)) ND_alg(n) = NULL;$' \
+  "orthoEdges' freeing of its maze"
+edit "${gv}/lib/ortho/ortho.c" \
+  's/^  if (mp == NULL) {$/& for (node_t *n = agfstnode(g); n; n = agnxtnode(g, n)) ND_alg(n) = NULL;/' \
+  '^  if (mp == NULL) { for (node_t \*n = agfstnode(g); n; n = agnxtnode(g, n)) ND_alg(n) = NULL;$' \
+  "orthoEdges' return when mkMaze made no maze"
+
 # dot notes which nodes of a rank a flat edge orders in a matrix a rank, made
 # for the graph and for each cluster as its crossings are counted, and freed
 # for the graph alone: a cluster's stayed, 13 bytes and up a rank a layout.

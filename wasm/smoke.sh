@@ -12,7 +12,8 @@
 # two components and for two edges with ports between nodes side by side,
 # to lay out a cluster a rank set left with a node below its ranks and, with
 # newrank, a cluster whose nodes are all another's, to draw every edge of a
-# graph whose ordering ran against the order its nodes ended in,
+# graph whose ordering ran against the order its nodes ended in, to lay out
+# with splines=ortho components that share a node,
 # to free a packed layout that failed, to get one drawing from fdp for one graph
 # wherever the allocator puts it and one from sfdp and from neato's mode=hier
 # however many layouts came before, to lay out and free two labelled subgraphs
