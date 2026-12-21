@@ -745,6 +745,38 @@ static int a_cluster_emptied_by_another(GVC_t *gvc) {
   return 0;
 }
 
+/* ordering=in makes an edge of its own from n0 to n2, which the order
+ * flat_reorder settles on runs against: reversed as an edge of the graph
+ * would be, it stayed among n0's edges and the splines lost n2 -> n0 to it. */
+static int an_ordering_edge_turned_round(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph G2812 { ordering=in; rankdir=LR;"
+      " subgraph cluster_0 { n0 -> n4; n0 -> n3; }"
+      " { rank=same; n1; n2; }"
+      " n3 -> n5; n2 -> n4; n2 -> n0; n5 -> n1; }");
+  if (graph == NULL) {
+    fputs("an ordering edge turned round: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  if (agreseterrors() != 0) {
+    fputs("an ordering edge turned round: dot reported an error\n", stderr);
+    return 1;
+  }
+  Agnode_t *n2 = agnode(graph, "n2", 0);
+  Agnode_t *n0 = agnode(graph, "n0", 0);
+  Agedge_t *edge = n2 != NULL && n0 != NULL ? agedge(graph, n2, n0, NULL, 0)
+                                            : NULL;
+  if (edge == NULL || ED_spl(edge) == NULL) {
+    fputs("an ordering edge turned round: n2 -> n0 is not drawn\n", stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 /* What dot kept of a layout after gvFreeLayout, a graph for each: what an
  * edge into a cluster holds; an edge of a chain between a cluster and a node
  * more than a rank away; a cluster's matrices of flat edges; the graph's own
@@ -961,6 +993,7 @@ int main(void) {
       flat_edges_with_ports_concentrated(gvc) != 0 ||
       a_node_below_its_cluster(gvc) != 0 ||
       a_cluster_emptied_by_another(gvc) != 0 ||
+      an_ordering_edge_turned_round(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||
