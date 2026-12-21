@@ -498,6 +498,30 @@ edit "${gv}/lib/ortho/ortho.c" \
   '^  if (mp == NULL) { for (node_t \*n = agfstnode(g); n; n = agnxtnode(g, n)) ND_alg(n) = NULL;$' \
   "orthoEdges' return when mkMaze made no maze"
 
+# A graph that sets pack is laid out a component at a time, and an empty
+# cluster is a component with no node. ortho made a maze for it all the
+# same, mkMaze had nothing to partition, and dot gave up there a layout it
+# makes without splines=ortho; the other components' nodes were left with
+# nothing of a layout. ortho said so on stderr and reported no error, so
+# `dot` went on to render, and read past the first node it met (init_bb_node,
+# lib/common/emit.c). The edits have orthoEdges return at once, with nothing
+# to route, for a graph with no node, and dot report an error where
+# orthoEdges made no maze of a graph that has some, its one failure. dot
+# alone: the neato engines call orthoEdges too, ignore what it returns and
+# draw every edge straight, which is a whole layout.
+edit "${gv}/lib/ortho/ortho.c" \
+  's/^int orthoEdges(Agraph_t \*g, bool useLbls) {$/& if (agnnodes(g) == 0) return 0;/' \
+  '^int orthoEdges(Agraph_t \*g, bool useLbls) { if (agnnodes(g) == 0) return 0;$' \
+  "orthoEdges' start"
+edit "${gv}/lib/dotgen/dotsplines.c" \
+  's/^      const int rc = orthoEdges(g, true);$/& if (rc != 0) agerrorf("ortho: no maze could be made for %s, and its edges have no route\\n", agnameof(g));/' \
+  '^      const int rc = orthoEdges(g, true); if (rc != 0) agerrorf("ortho: no maze could be made for %s, and its edges have no route\\n", agnameof(g));$' \
+  "dot's call of orthoEdges with useLbls true"
+edit "${gv}/lib/dotgen/dotsplines.c" \
+  's/^      const int rc = orthoEdges(g, false);$/& if (rc != 0) agerrorf("ortho: no maze could be made for %s, and its edges have no route\\n", agnameof(g));/' \
+  '^      const int rc = orthoEdges(g, false); if (rc != 0) agerrorf("ortho: no maze could be made for %s, and its edges have no route\\n", agnameof(g));$' \
+  "dot's call of orthoEdges with useLbls false"
+
 # dot notes which nodes of a rank a flat edge orders in a matrix a rank, made
 # for the graph and for each cluster as its crossings are counted, and freed
 # for the graph alone: a cluster's stayed, 13 bytes and up a rank a layout.
