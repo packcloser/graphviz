@@ -379,6 +379,27 @@ edit "${gv}/lib/dotgen/dotinit.c" \
   '^    common_init_edge(e); ED_edge_type(e) = NORMAL; ED_conc_opp_flag(e) = false;$' \
   "dot_init_edge's start"
 
+# The record merged-free.patch keeps is the component's while a graph that
+# sets pack is laid out, and nothing freed it for a component: it was lost
+# with each one laid out, and read after a free when a layout was given up.
+# Clusters that share nodes make components that share edges, and the next
+# component's ranking (cleanup1, lib/dotgen/rank.c) frees the virtual edge
+# such an edge still names, when it is that edge's own, as the layout
+# before's: when concentrate had merged that edge away it was in the record
+# too, which doDot's clean-up of a failed layout then walked. As each
+# component is laid out doDot takes such edges out of its record, for the
+# next component to free, and it frees the records when all are laid out:
+# a later component still reads what an earlier one merged away.
+# After pack-failed.patch, which is applied to dotinit.c by digest.
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/^	for (size_t i = 0; i < ncc; i++) {$/& extern void dot_free_merged(graph_t *g); dot_free_merged(ccs[i]);/' \
+  '^	for (size_t i = 0; i < ncc; i++) { extern void dot_free_merged(graph_t \*g); dot_free_merged(ccs\[i\]);$' \
+  "doDot's clean-up of the components laid out"
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/^		const int rc = dotLayout (sg);$/& { extern void dot_merged_disowned(graph_t *g); dot_merged_disowned(sg); }/' \
+  '^		const int rc = dotLayout (sg); { extern void dot_merged_disowned(graph_t \*g); dot_merged_disowned(sg); }$' \
+  "doDot's layout of a packed graph's component"
+
 # Edges with ports between two nodes side by side in a rank get their splines
 # from a layout of those two nodes alone (make_flat_adj_edges,
 # lib/dotgen/dotsplines.c), an edge there for each. Concentrate is one flag

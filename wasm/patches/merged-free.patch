@@ -1,6 +1,6 @@
 --- lib/dotgen/conc.c
 +++ lib/dotgen/conc.c
-@@ -68,6 +68,56 @@
+@@ -68,6 +68,91 @@
      return samedir(e, f) && portcmp(ED_head_port(e), ED_head_port(f)) == 0;
    }
    return false;
@@ -54,10 +54,45 @@
 +  free(m->edges);
 +  free(m->nodes);
 +  agdelrec(g, "packcloser_merged");
++}
++
++// A graph that sets pack is laid out a component at a time, and a component
++// can have an edge of the one before. Its ranking then frees the edge that
++// one names, when the named one is the naming one's own (cleanup1): such an
++// edge is taken out of the record of the component laid out, and not freed.
++static int merged_cmp(const void *a, const void *b) {
++  const edge_t *const x = *(edge_t *const *)a;
++  const edge_t *const y = *(edge_t *const *)b;
++  return (x > y) - (x < y);
++}
++
++void dot_merged_disowned(graph_t *g) {
++  merged_t *const m = (merged_t *)aggetrec(g, "packcloser_merged", 0);
++  if (m == NULL || m->n_edges == 0)
++    return;
++  bool *const disowned = gv_calloc(m->n_edges, sizeof(bool));
++  qsort(m->edges, m->n_edges, sizeof(edge_t *), merged_cmp);
++  for (node_t *n = agfstnode(g); n; n = agnxtnode(g, n)) {
++    for (edge_t *e = agfstout(g, n); e; e = agnxtout(g, e)) {
++      edge_t *const f = ED_to_virt(e);
++      edge_t **const at =
++          f ? bsearch(&f, m->edges, m->n_edges, sizeof(edge_t *), merged_cmp)
++            : NULL;
++      if (at && ED_to_orig(f) == e)
++        disowned[at - m->edges] = true;
++    }
++  }
++  size_t kept = 0;
++  for (size_t i = 0; i < m->n_edges; i++) {
++    if (!disowned[i])
++      m->edges[kept++] = m->edges[i];
++  }
++  m->n_edges = kept;
++  free(disowned);
  }
  
  static void mergevirtual(graph_t *g, int r, int lpos, int rpos, int dir) {
-@@ -88,9 +138,9 @@
+@@ -88,9 +173,9 @@
            f = virtual_edge(left, aghead(e), e);
          while ((e0 = ND_in(right).list[0])) {
            merge_oneway(e0, f);
@@ -69,7 +104,7 @@
        }
      } else {
        while ((e = ND_in(right).list[0])) {
-@@ -101,13 +151,13 @@
+@@ -101,13 +186,13 @@
            f = virtual_edge(agtail(e), left, e);
          while ((e0 = ND_out(right).list[0])) {
            merge_oneway(e0, f);

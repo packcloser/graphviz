@@ -936,6 +936,42 @@ static int packed_label_ranks(GVC_t *gvc) {
   return 0;
 }
 
+/* With concentrate, the virtual edges merged away are kept in a record and
+ * freed with the layout. A packed graph is laid out a component at a time,
+ * and here clusters share nodes, so that components share edges: the second
+ * component's ranking freed the virtual edge such an edge still named, which
+ * concentrate had merged away in the first, and when the second component's
+ * layout was given up, as this graph's is, the record of the first was walked
+ * through the freed edge. The freed blocks are kept, as above, so that the
+ * read finds them overwritten. dot reports errors for this graph: that the
+ * process goes on is the check. */
+static int a_packed_layout_given_up_after_a_merge(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph G2651 { pack=8; concentrate=true; subgraph cluster_0 { n1;"
+      " subgraph cluster_1 { n2; subgraph cluster_2 { n1 -> n1 [minlen=0]; }"
+      " { rank=same; n3; n0; } } { rank=same; n0; n1; } }"
+      " subgraph cluster_3 { n2; n0 -> n3; subgraph cluster_4 {"
+      " n1 -> n3 [headport=w]; n2; subgraph cluster_5 { n2 -> n3; } } }"
+      " n0 [ordering=in]; n0 -> n3; n3 -> n1 [label=\"L\"];"
+      " n2 -> n1 [dir=both]; n3 -> n1; n1 -> n0 [tailport=s]; n1 -> n1;"
+      " n1 -> n3; n0 -> n1 [xlabel=\"X\", weight=5]; }");
+  if (graph == NULL) {
+    fputs("packed and merged: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  freed_is_kept = 1;
+  gvLayout(gvc, graph, "dot");
+  freed_is_kept = 0;
+  if (agreseterrors() == 0) {
+    fputs("packed and merged: not the layout dot gives up\n", stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 /* What dot kept of a layout after gvFreeLayout, a graph for each: what an
  * edge into a cluster holds; an edge of a chain between a cluster and a node
  * more than a rank away; a cluster's matrices of flat edges; the graph's own
@@ -1156,6 +1192,7 @@ int main(void) {
       ortho_cells_forgotten(gvc) != 0 ||
       ortho_given_no_node(gvc) != 0 ||
       packed_label_ranks(gvc) != 0 ||
+      a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||
