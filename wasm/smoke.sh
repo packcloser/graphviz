@@ -15,7 +15,8 @@
 # graph whose ordering ran against the order its nodes ended in, to lay out
 # with splines=ortho components that share a node and one with no node,
 # to rank a packed graph with a labelled edge as it is ranked without pack,
-# to free a packed layout that failed, to get one drawing from fdp for one graph
+# to free a packed layout that failed, and one that failed after concentrate
+# merged edges two components share, to get one drawing from fdp for one graph
 # wherever the allocator puts it and one from sfdp and from neato's mode=hier
 # however many layouts came before, to lay out and free two labelled subgraphs
 # of one root over and over, to lay out graphs whose clusters share nodes
