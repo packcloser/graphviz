@@ -616,6 +616,24 @@ edit "${gv}/lib/dotgen/flat.c" \
 apply flat-rank-regrown.patch "${gv}/lib/dotgen/flat.c" e6784c41c4e17a670e8006eda1c597206f60f026e2b9a6d76f2b14dc19874bac \
   "packcloser: the root's rank r has moved"
 
+# An edge with lhead or ltail is cut where it crosses its cluster's box
+# (makeCompoundEdge, lib/dotgen/compound.c). Where no part of its spline
+# crosses the box, the end is set where the line from its arrow's tip
+# through its last point leaves the box (boxIntersectf), which takes the tip
+# to be in the box. concentrate leaves an edge merged with others a stub at
+# its far end, whose tip is nowhere near the cluster: the line missed the
+# box, and boxIntersectf reported an error and asserted. dot without
+# assertions went on with a point half set. The edits have it warn and
+# return the point it was given, which leaves the end where it was.
+edit "${gv}/lib/dotgen/compound.c" \
+  's/^  agerrorf("segment \[(%.5g, %.5g),(%.5g,%.5g)\] does not intersect box "$/  agwarningf("segment [(%.5g, %.5g),(%.5g,%.5g)] does not intersect box "/' \
+  '^  agwarningf("segment \[(%.5g, %.5g),(%.5g,%.5g)\] does not intersect box "$' \
+  "boxIntersectf's report of a segment that misses the box"
+edit "${gv}/lib/dotgen/compound.c" \
+  's/^  assert(0);$/  return pp;/' \
+  '^  return pp;$' \
+  "boxIntersectf's assertion"
+
 # ortho cuts the room round the nodes into rectangles (partition,
 # lib/ortho/partition.c), which takes two coordinates for one when they are
 # within C_EPS of each other, or when adding C_EPS to the lower rounds up to

@@ -25,6 +25,8 @@
 # one rank, and one a packed graph's component before left marked,
 # to lay out, with every block that moved overwritten, a graph whose rank
 # grows for a label under a cluster with no node of its own there,
+# to lay out a graph where concentrate leaves an edge to a cluster a stub
+# that misses the cluster,
 # to free a packed layout that failed, and one that failed after concentrate
 # merged edges two components share, to get one drawing from fdp for one graph
 # wherever the allocator puts it and one from sfdp and from neato's mode=hier
