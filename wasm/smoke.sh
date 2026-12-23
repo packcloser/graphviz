@@ -20,7 +20,7 @@
 # clusters neither inside the other,
 # to rank a packed graph with a labelled edge as it is ranked without pack,
 # to draw a labelled edge that stands behind another between two nodes of
-# one rank,
+# one rank, and one a packed graph's component before left marked,
 # to free a packed layout that failed, and one that failed after concentrate
 # merged edges two components share, to get one drawing from fdp for one graph
 # wherever the allocator puts it and one from sfdp and from neato's mode=hier
