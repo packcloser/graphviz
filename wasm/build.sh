@@ -681,6 +681,18 @@ edit "${gv}/plugin/core/gvrender_core_dot.c" \
   '^	{ if (!xd->e_l_draw) xd->e_l_draw = safe_dcl(agroot(agraphof(aghead(e))), AGEDGE, "_ldraw_", ""); put_escaping_backslashes(&e->base, ' \
   "xdot_end_edge's setting of _ldraw_"
 
+# With splines=curved, dot draws the edges between two nodes through
+# makeStraightEdges (lib/common/routespl.c), a group at a time (dot_splines_,
+# lib/dotgen/dotsplines.c): the main edge of the group's first edge, then
+# the others as they are. The main edge is the one the first stands behind,
+# as c -> a does behind a -> c. Where that one comes later in the group, or
+# sits in another group because its ports or its label differ, it was
+# installed twice and the first not at all ("lost c a edge"), and no
+# drawing. The patch lists each edge of the group itself, once, and none
+# that is drawn already.
+apply curved-each-edge.patch "${gv}/lib/dotgen/dotsplines.c" a4237305fbc6aedb47de70532c16ead3303d8c2d01143e68a098c910c404ebf5 \
+  'packcloser: the edges of the group themselves, each once and none'
+
 # ortho cuts the room round the nodes into rectangles (partition,
 # lib/ortho/partition.c), which takes two coordinates for one when they are
 # within C_EPS of each other, or when adding C_EPS to the lower rounds up to

@@ -1,0 +1,31 @@
+--- lib/dotgen/dotsplines.c
++++ lib/dotgen/dotsplines.c
+@@ -385,11 +385,24 @@
+     }
+ 
+     if (et == EDGETYPE_CURVED) {
++      /* packcloser: the edges of the group themselves, each once and none
++       * that is drawn already. Upstream listed the main edge of the first
++       * in its place: where that one stands later in the group, or in
++       * another group, it was drawn twice and the first not at all. */
+       edge_t **edgelist = gv_calloc(cnt, sizeof(edge_t *));
+-      edgelist[0] = getmainedge(LIST_GET(&edges, ind));
+-      for (unsigned ii = 1; ii < cnt; ii++)
+-        edgelist[ii] = LIST_GET(&edges, ind + ii);
+-      makeStraightEdges(g, edgelist, cnt, et, &sinfo);
++      unsigned own = 0;
++      for (unsigned ii = 0; ii < cnt; ii++) {
++        edge_t *it = LIST_GET(&edges, ind + ii);
++        while (ED_to_orig(it) != NULL)
++          it = ED_to_orig(it);
++        unsigned at = 0;
++        while (at < own && edgelist[at] != it)
++          at++;
++        if (at == own && ED_spl(it) == NULL)
++          edgelist[own++] = it;
++      }
++      if (own > 0)
++        makeStraightEdges(g, edgelist, own, et, &sinfo);
+       free(edgelist);
+     } else if (agtail(e0) == aghead(e0)) {
+       double sizey;
