@@ -1505,6 +1505,55 @@ static int curved_edges_from_their_tails(GVC_t *gvc) {
   return 0;
 }
 
+/* splines=curved and a self loop: dot drew the loop as one point, and
+ * clipped the node's other edge at the node as widened for the loop, 9
+ * points short of it. The loop must reach 5 points from where it starts,
+ * and the other edge start within 2 points of the node's side. */
+static int curved_beside_a_self_loop(GVC_t *gvc) {
+  Agraph_t *graph = agmemread("digraph { splines=curved;"
+                              " { rank=same; a; c } a -> a; a -> c }");
+  if (graph == NULL) {
+    fputs("curved beside a self loop: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  int failed = agreseterrors() != 0;
+  int loops = 0;
+  int short_of = 0;
+  int drawn = 0;
+  for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+    for (Agedge_t *e = agfstout(graph, n); e != NULL; e = agnxtout(graph, e)) {
+      if (ED_spl(e) == NULL || ED_spl(e)->size != 1) {
+        continue;
+      }
+      drawn++;
+      const bezier bz = ED_spl(e)->list[0];
+      if (agtail(e) == aghead(e)) {
+        for (size_t i = 1; i < bz.size; i++) {
+          if (hypot(bz.list[i].x - bz.list[0].x, bz.list[i].y - bz.list[0].y) >
+              5) {
+            loops = 1;
+          }
+        }
+      } else if (fabs(bz.list[0].x - ND_coord(agtail(e)).x) >
+                 ND_width(agtail(e)) * 72 / 2 + 2) {
+        short_of++;
+      }
+    }
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (failed || drawn != 2 || loops != 1 || short_of != 0) {
+    fprintf(stderr,
+            "curved beside a self loop: error %d, %d drawn, loop %d, "
+            "%d short of the node\n",
+            failed, drawn, loops, short_of);
+    return 1;
+  }
+  return 0;
+}
+
 /* With concentrate, the virtual edges merged away are kept in a record and
  * freed with the layout. A packed graph is laid out a component at a time,
  * and here clusters share nodes, so that components share edges: the second
@@ -1774,6 +1823,7 @@ int main(void) {
       xdot_with_a_tail_not_counted(gvc) != 0 ||
       curved_edges_behind_another(gvc) != 0 ||
       curved_edges_from_their_tails(gvc) != 0 ||
+      curved_beside_a_self_loop(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
