@@ -782,6 +782,18 @@ edit "${gv}/lib/dotgen/sameport.c" \
 apply flat-port-turned.patch "${gv}/lib/dotgen/dotsplines.c" 42fe4445f4e2436db4e2c2b377b92d6fb3d1ef6ae46117bcfc5e1a624615f8e5 \
   'packcloser: the layout of the two nodes routes every edge from its'
 
+# The layout make_flat_adj_edges makes of two neighbours in a rank copies
+# their edges with their attributes, and an end sameport gave an edge is no
+# attribute: the copy was routed without it, and of the edges that share an
+# end by samehead or sametail the one between two neighbours ended
+# elsewhere on the node, 25 points from the others in the issue's graph.
+# The patch gives each copy the end sameport made, which is the one with no
+# name, turned a quarter as that layout is, and takes the copy out of its
+# samehead or sametail, for the sameport of that layout to leave it be.
+# Applied to dotsplines.c as flat-port-turned.patch left it.
+apply sameport-flat-neighbours.patch "${gv}/lib/dotgen/dotsplines.c" f5888b59d84499f25f2e7907dea7bdc8e04b36bda52d47f9496d8d662322707d \
+  'packcloser: an end sameport gave an edge of the graph, given to the edge.s'
+
 # interclexp (lib/dotgen/cluster.c) goes through the edges that leave a
 # cluster. One that runs within a rank beside the edge before it, with the
 # same ends, is marked as standing behind that edge and passed over as "an

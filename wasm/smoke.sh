@@ -8,7 +8,9 @@
 # rank with none and for one whose constraints go round in a circle, to draw
 # every edge of packed graphs newrank ranks whose components share edges, to
 # give every point a place for edges that share an end from opposite sides, to end
-# on the node edges that share an end at a node with self loops, to get
+# on the node edges that share an end at a node with self loops, and at
+# one point those that share an end when one runs between two neighbours
+# in a rank, to get
 # a layout from dot's newrank for a component with a node in no cluster and
 # for one with no node, for a graph with a rank that has no node and for one
 # with a node in two components, from concentrate for one with an edge in
