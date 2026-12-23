@@ -16,6 +16,8 @@
 # with splines=ortho components that share a node and one with no node, and
 # under twopi and circo graphs whose nodes' sides are a rounding apart, and
 # under neato nodes that overlap and leave ortho no whole maze,
+# to get an error from fdp, and no read of what it freed, for a node in two
+# clusters neither inside the other,
 # to rank a packed graph with a labelled edge as it is ranked without pack,
 # to free a packed layout that failed, and one that failed after concentrate
 # merged edges two components share, to get one drawing from fdp for one graph
