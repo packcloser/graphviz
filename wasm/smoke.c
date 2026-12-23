@@ -1165,6 +1165,42 @@ static int a_shared_end_from_opposite_sides(GVC_t *gvc) {
   return 0;
 }
 
+/* Two edges that share a tail by sametail at a record node, left to right:
+ * the shared end is on the record's side, past where its one field stops,
+ * so over no field, and the box the edge starts in was read unset. The
+ * layout must end with no error and a route for each of the four edges. */
+static int a_shared_end_over_no_field(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph { rankdir=LR; node [shape=record];"
+      " subgraph cluster_0 { n4 -> n1; }"
+      " subgraph cluster_1 { subgraph cluster_2 { n4 -> n2 [sametail=t1];"
+      " subgraph cluster_3 { } } }"
+      " n4 -> n2 [label=\"L\", sametail=t1]; n2 -> n3; }");
+  if (graph == NULL) {
+    fputs("a shared end over no field: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  int failed = agreseterrors() != 0;
+  int routed = 0;
+  for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+    for (Agedge_t *e = agfstout(graph, n); e != NULL; e = agnxtout(graph, e)) {
+      if (ED_spl(e) != NULL && ED_spl(e)->size == 1) {
+        routed++;
+      }
+    }
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (failed || routed != 4) {
+    fprintf(stderr, "a shared end over no field: error %d, %d edges routed\n",
+            failed, routed);
+    return 1;
+  }
+  return 0;
+}
+
 /* Two edges that share a head by samehead at a node with self loops: dot
  * widens such a node to keep room for the loops, and the shared end was set
  * on the outline of the widened node, 19 points off the node itself. Each
@@ -2338,6 +2374,7 @@ int main(void) {
       a_shared_end_from_opposite_sides(gvc) != 0 ||
       a_shared_end_at_a_node_with_loops(gvc) != 0 ||
       a_shared_end_between_neighbours(gvc) != 0 ||
+      a_shared_end_over_no_field(gvc) != 0 ||
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||

@@ -1077,6 +1077,20 @@ edit "${gv}/lib/dotgen/dotinit.c" \
   '^    { Agraph_t \*const fill = (GD_flags(g) & NEW_RANK) ? agsubg(g, "_new_rank", 0) : NULL; if (fill) { .*if (aggetrec(v, "dot_fill", 0)) agdelnode(g, v); } if (aggetrec(fill, "dot_fill", 0)) agclose(fill); } } dot_cleanup_graph(g);$' \
   "dot_cleanup's last step"
 
+# record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
+# record node from the field the end's port is over, and answers that it did
+# so even when the port is over no field, with neither the box nor the count
+# of boxes set: beginpath and endpath then read both unset. An end is over
+# no field a point off the record, where sameport's rounding of the end
+# edges share to whole points can put it, and on the record past its last
+# field: resize_reclbl grows the fields by whole points, and the last one
+# stops short of the record by the fraction. It answers 0 there, for its
+# callers to use the node's own box.
+edit "${gv}/lib/common/shapes.c" \
+  '/^static int record_path(node_t \* n, port \* prt/,/^}/s|^    return side;$|    return i < info->n_flds ? side : 0;|' \
+  '^    return i < info->n_flds ? side : 0;$' \
+  "record_path's answer"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
