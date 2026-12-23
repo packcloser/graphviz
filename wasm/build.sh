@@ -1146,6 +1146,14 @@ edit "${gv}/lib/dotgen/sameport.c" \
 apply line-whole-once.patch "${gv}/lib/dotgen/dotsplines.c" 74f763fb4aae2065bb9c2ef2b16a0c92ed969154705b9b36d577be3e8dc84ae4 \
   'packcloser: the whole edge is drawn here, once, from its node of the'
 
+# make_flat_adj_edges (lib/dotgen/dotsplines.c) routes the edges with ports
+# between two neighbours in a rank in a layout of the two nodes alone, then
+# copies each edge its drawing from its copy there. That layout can fail to
+# route a copy, which then has no drawing, and the loop read it through a
+# null. Such an edge is left with no drawing: the layout has said it lost it.
+apply flat-lost-copy.patch "${gv}/lib/dotgen/dotsplines.c" 11648133226d6c718b330afc64894d8557e4c4536742dcde2e4120eb0770fa74 \
+  'packcloser: the layout of the two nodes can fail to route an edge, and'
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
