@@ -1,0 +1,16 @@
+--- lib/dotgen/dotsplines.c
++++ lib/dotgen/dotsplines.c
+@@ -1320,6 +1320,13 @@
+       cp[3] = transformf(auxbz->list[j], del, GD_flip(g));
+       update_bb_bz(&GD_bb(g), cp);
+     }
++    /* packcloser: the layout of the two nodes routes every edge from its
++     * first node to its second, and edge_normalize takes an edge within a
++     * rank to run from the left node to the right, turning round the ones
++     * whose tail is the right one. For a graph turned by rankdir the two
++     * nodes were swapped above, and the copy runs from the right node. */
++    if (GD_flip(g))
++      swap_bezier(bz);
+     if (ED_label(e)) {
+       ED_label(e)->pos = transformf(ED_label(auxe)->pos, del, GD_flip(g));
+       ED_label(e)->set = true;
