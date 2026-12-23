@@ -1786,6 +1786,57 @@ static int a_line_bends_beside_its_label_turned(GVC_t *gvc) {
   return 0;
 }
 
+/* An edge with a port between two neighbours in a rank, under each rankdir
+ * and each way round: under LR and RL it was written from its head to its
+ * tail, and its headlabel put by its tail. The edge must start on its tail
+ * and end on its head, with the arrow at its end, and each of its two labels
+ * must be nearer its own node than the other. */
+static int a_flat_edge_with_a_port_from_its_tail(GVC_t *gvc) {
+  static const char *const dirs[] = {"TB", "LR", "BT", "RL"};
+  static const char *const ends[][2] = {{"a", "b"}, {"b", "a"}};
+  for (size_t at = 0; at < 8; at++) {
+    char text[256];
+    snprintf(text, sizeof(text),
+             "digraph { rankdir=%s; { rank=same; a; b }"
+             " %s -> %s [headport=n, headlabel=\"H\", taillabel=\"T\"] }",
+             dirs[at / 2], ends[at % 2][0], ends[at % 2][1]);
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL) {
+      fputs("a flat edge with a port: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    int failed = agreseterrors() != 0;
+    Agnode_t *const tail = agnode(graph, (char *)ends[at % 2][0], 0);
+    Agnode_t *const head = agnode(graph, (char *)ends[at % 2][1], 0);
+    Agedge_t *const e = agfstout(graph, tail);
+    int wrong = 1;
+    if (e != NULL && ED_spl(e) != NULL && ED_spl(e)->size == 1 &&
+        ED_head_label(e) != NULL && ED_tail_label(e) != NULL) {
+      const bezier bz = ED_spl(e)->list[0];
+      const pointf h = ED_head_label(e)->pos;
+      const pointf t = ED_tail_label(e)->pos;
+      const pointf hn = ND_coord(head);
+      const pointf tn = ND_coord(tail);
+      wrong = bz.sflag != 0 || bz.eflag == 0 || !on_node(bz.list[0], tail) ||
+              !on_node(bz.ep, head) ||
+              hypot(h.x - hn.x, h.y - hn.y) >= hypot(h.x - tn.x, h.y - tn.y) ||
+              hypot(t.x - tn.x, t.y - tn.y) >= hypot(t.x - hn.x, t.y - hn.y);
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || wrong) {
+      fprintf(stderr,
+              "a flat edge with a port: rankdir=%s, %s -> %s, error %d, not"
+              " from its tail to its head\n",
+              dirs[at / 2], ends[at % 2][0], ends[at % 2][1], failed);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* Three edges between two nodes of one rank, the first in a cluster, and
  * the other end one the cluster's edges are not gone through from: a node
  * in no cluster, or one dot took out of its cluster. dot marked the third
@@ -2248,6 +2299,7 @@ int main(void) {
       a_wide_label_between_neighbours_turned(gvc) != 0 ||
       labels_between_neighbours_ordered_turned(gvc) != 0 ||
       a_line_bends_beside_its_label_turned(gvc) != 0 ||
+      a_flat_edge_with_a_port_from_its_tail(gvc) != 0 ||
       a_twin_between_clusters_listed(gvc) != 0 ||
       an_ordered_layout_given_up_freed(gvc) != 0 ||
       newrank_fill_gone_with_a_layout_given_up(gvc) != 0 ||

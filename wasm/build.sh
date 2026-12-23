@@ -768,6 +768,20 @@ edit "${gv}/lib/dotgen/sameport.c" \
   '^    ND_rw(u) = wide;     prt.constrained = false;$' \
   "sameport's port, once placed"
 
+# make_flat_adj_edges (lib/dotgen/dotsplines.c) routes the edges between two
+# neighbours in a rank, when one has a port, by laying the two nodes out
+# alone and copying the splines, each written from the first node of that
+# layout to the second. edge_normalize, when dot is done, takes an edge
+# within a rank to be written from the left node to the right and turns
+# round those whose tail is the right one. For rankdir=LR or RL
+# make_flat_adj_edges swaps the two nodes first, so its copies were written
+# from the right node: every such edge ended up written from its head to
+# its tail, with its headlabel at its tail and its taillabel at its head.
+# The patch turns each copy round in a graph turned by rankdir. Applied to
+# dotsplines.c as the edits above left it.
+apply flat-port-turned.patch "${gv}/lib/dotgen/dotsplines.c" 42fe4445f4e2436db4e2c2b377b92d6fb3d1ef6ae46117bcfc5e1a624615f8e5 \
+  'packcloser: the layout of the two nodes routes every edge from its'
+
 # interclexp (lib/dotgen/cluster.c) goes through the edges that leave a
 # cluster. One that runs within a rank beside the edge before it, with the
 # same ends, is marked as standing behind that edge and passed over as "an
