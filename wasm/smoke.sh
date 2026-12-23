@@ -6,7 +6,8 @@
 # walk every node, to copy attributes where none is declared, to get an error from dot for a graph that
 # fills a rank past its room, for one that moves a cluster's nodes into a
 # rank with none and for one whose constraints go round in a circle, to draw
-# every edge of packed graphs newrank ranks whose components share edges, to get
+# every edge of packed graphs newrank ranks whose components share edges, to
+# give every point a place for edges that share an end from opposite sides, to get
 # a layout from dot's newrank for a component with a node in no cluster and
 # for one with no node, for a graph with a rank that has no node and for one
 # with a node in two components, from concentrate for one with an edge in
