@@ -1798,6 +1798,65 @@ static int newrank_fill_gone_with_a_layout_given_up(GVC_t *gvc) {
   return 0;
 }
 
+/* newrank and a subgraph "_new_rank" of the graph's own: dot keeps the nodes
+ * it fills a cluster's empty ranks with in a subgraph of that name, and took
+ * every node of it out of the graph, the graph's own too, before it routed
+ * the edges. The first graph has a cluster with an empty rank and is laid
+ * out; the second is one dot gives up. After each layout, and once it is
+ * freed, the graph must have its own nodes and edges and the subgraph its
+ * own two nodes. */
+static int newrank_keeps_a_subgraph_of_that_name(GVC_t *gvc) {
+  static const struct {
+    const char *text;
+    int nodes, edges, fails;
+  } graphs[] = {
+      {"digraph { newrank=true; subgraph _new_rank { a; b }"
+       " subgraph cluster_0 { x; z } x -> y -> z; a -> b; c -> a }",
+       6, 4, 0},
+      {"digraph { concentrate=true; newrank=true;"
+       " subgraph _new_rank { n0; n3 }"
+       " subgraph cluster_0 { n0; n1; n2; } subgraph cluster_1 { n3; n4; }"
+       " n3 -> n2 [lhead=cluster_0, label=\"L\"]; n3 -> n0; n1 -> n2;"
+       " n3 -> n1 [ltail=cluster_0]; n1 -> n4; }",
+       5, 5, 1},
+  };
+  for (size_t at = 0; at < sizeof(graphs) / sizeof(graphs[0]); at++) {
+    Agraph_t *graph = agmemread(graphs[at].text);
+    if (graph == NULL) {
+      fputs("newrank subgraph: no graph read\n", stderr);
+      return 1;
+    }
+    for (int round = 0; round < 6; round++) {
+      if (round % 2 == 0) {
+        agreseterrors();
+        gvLayout(gvc, graph, "dot");
+        if ((agreseterrors() != 0) != (graphs[at].fails != 0)) {
+          fprintf(stderr, "newrank subgraph: graph %zu not laid out as told\n",
+                  at);
+          return 1;
+        }
+      } else {
+        gvFreeLayout(gvc, graph);
+      }
+      Agraph_t *own = agsubg(graph, "_new_rank", 0);
+      const int fill = round % 2 == 0 && graphs[at].fails ? -1 : 0;
+      if (own == NULL || agnnodes(own) < 2 || (fill == 0 && agnnodes(own) != 2) ||
+          agnnodes(graph) < graphs[at].nodes ||
+          (fill == 0 && agnnodes(graph) != graphs[at].nodes) ||
+          agnedges(graph) != graphs[at].edges) {
+        fprintf(stderr,
+                "newrank subgraph: graph %zu has %d nodes and %d edges at step"
+                " %d, for %d and %d\n",
+                at, agnnodes(graph), agnedges(graph), round, graphs[at].nodes,
+                graphs[at].edges);
+        return 1;
+      }
+    }
+    agclose(graph);
+  }
+  return 0;
+}
+
 /* With concentrate, the virtual edges merged away are kept in a record and
  * freed with the layout. A packed graph is laid out a component at a time,
  * and here clusters share nodes, so that components share edges: the second
@@ -2076,6 +2135,7 @@ int main(void) {
       a_twin_between_clusters_listed(gvc) != 0 ||
       an_ordered_layout_given_up_freed(gvc) != 0 ||
       newrank_fill_gone_with_a_layout_given_up(gvc) != 0 ||
+      newrank_keeps_a_subgraph_of_that_name(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||

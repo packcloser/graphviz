@@ -989,9 +989,34 @@ apply flat-rev-freed.patch "${gv}/lib/dotgen/dotinit.c" 4a1013e5c04895a9e2b0d854
 # them, and the edit has dot_cleanup take them out and close the subgraph,
 # for a layout made under newrank as removeFill is: a subgraph of that name
 # in a graph without newrank is the caller's own.
+#
+# Under newrank a graph can have a subgraph "_new_rank" of its own too, and
+# dot then puts its nodes in that one: removeFill deleted every node of it,
+# the graph's own with dot's, and dot_splines read one of them, freed. The
+# edits have dot mark each node it fills a rank with by a record of its own,
+# "dot_fill", bound after the node's layout record, which stays the one in
+# front, and mark the subgraph the same way when dot is the one that made
+# it. removeFill and dot_cleanup then delete the marked nodes alone, and
+# close the subgraph only when it is marked.
+edit "${gv}/lib/dotgen/mincross.c" \
+  's|^        sg = agsubg(dot_root(g), "_new_rank", 1);$|        { const bool theirs = agsubg(dot_root(g), "_new_rank", 0) != NULL; sg = agsubg(dot_root(g), "_new_rank", 1); if (!theirs) agbindrec(sg, "dot_fill", sizeof(Agrec_t), false); }|' \
+  '^        { const bool theirs = agsubg(dot_root(g), "_new_rank", 0) != NULL; sg = agsubg(dot_root(g), "_new_rank", 1); if (!theirs) agbindrec(sg, "dot_fill", sizeof(Agrec_t), false); }$' \
+  "realFillRanks' making of its subgraph"
+edit "${gv}/lib/dotgen/mincross.c" \
+  's|^      agbindrec(n, "Agnodeinfo_t", sizeof(Agnodeinfo_t), true);$|& agbindrec(n, "dot_fill", sizeof(Agrec_t), false);|' \
+  '^      agbindrec(n, "Agnodeinfo_t", sizeof(Agnodeinfo_t), true); agbindrec(n, "dot_fill", sizeof(Agrec_t), false);$' \
+  "realFillRanks' making of a node"
 edit "${gv}/lib/dotgen/dotinit.c" \
-  's|^    dot_cleanup_graph(g);$|    { Agraph_t *const fill = (GD_flags(g) \& NEW_RANK) ? agsubg(g, "_new_rank", 0) : NULL; if (fill) { for (Agnode_t *next = NULL, *v = agfstnode(fill); v; v = next) { next = agnxtnode(fill, v); agdelnode(g, v); } agclose(fill); } } dot_cleanup_graph(g);|' \
-  '^    { Agraph_t \*const fill = (GD_flags(g) & NEW_RANK) ? agsubg(g, "_new_rank", 0) : NULL; if (fill) { .* } dot_cleanup_graph(g);$' \
+  's|^	nxt = agnxtnode(sg, n);$|& if (!aggetrec(n, "dot_fill", 0)) continue;|' \
+  '^	nxt = agnxtnode(sg, n); if (!aggetrec(n, "dot_fill", 0)) continue;$' \
+  "removeFill's walk of its subgraph"
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's|^    agclose(sg);$|    if (aggetrec(sg, "dot_fill", 0)) agclose(sg);|' \
+  '^    if (aggetrec(sg, "dot_fill", 0)) agclose(sg);$' \
+  "removeFill's closing of its subgraph"
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's|^    dot_cleanup_graph(g);$|    { Agraph_t *const fill = (GD_flags(g) \& NEW_RANK) ? agsubg(g, "_new_rank", 0) : NULL; if (fill) { for (Agnode_t *next = NULL, *v = agfstnode(fill); v; v = next) { next = agnxtnode(fill, v); if (aggetrec(v, "dot_fill", 0)) agdelnode(g, v); } if (aggetrec(fill, "dot_fill", 0)) agclose(fill); } } dot_cleanup_graph(g);|' \
+  '^    { Agraph_t \*const fill = (GD_flags(g) & NEW_RANK) ? agsubg(g, "_new_rank", 0) : NULL; if (fill) { .*if (aggetrec(v, "dot_fill", 0)) agdelnode(g, v); } if (aggetrec(fill, "dot_fill", 0)) agclose(fill); } } dot_cleanup_graph(g);$' \
   "dot_cleanup's last step"
 
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
