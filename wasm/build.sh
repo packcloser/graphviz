@@ -693,6 +693,18 @@ edit "${gv}/plugin/core/gvrender_core_dot.c" \
 apply curved-each-edge.patch "${gv}/lib/dotgen/dotsplines.c" a4237305fbc6aedb47de70532c16ead3303d8c2d01143e68a098c910c404ebf5 \
   'packcloser: the edges of the group themselves, each once and none'
 
+# makeStraightEdges gives each edge its points from its tail to its head.
+# What installs them (clip_and_install, arrow_clip, lib/common/splines.c)
+# is told by dot that an edge running up the ranks, or leftward in one, has
+# its ends swapped, as dot's own routes are made: it clipped such an edge at
+# the wrong ends and set its arrow at its tail's end, and edge_normalize
+# then turned the edge round, so that it was written from its head to its
+# tail with the arrowhead on its tail. The patch has curved edges installed
+# as they are given, and turns each edge edge_normalize will turn once
+# beforehand.
+apply curved-as-given.patch "${gv}/lib/dotgen/dotsplines.c" c96a0d32eb5f6cc555389dac263f5a103cf9cf6cf076da15b806fd44d3dab4ba \
+  'packcloser: makeStraightEdges gives each edge its points from its'
+
 # ortho cuts the room round the nodes into rectangles (partition,
 # lib/ortho/partition.c), which takes two coordinates for one when they are
 # within C_EPS of each other, or when adding C_EPS to the lower rounds up to

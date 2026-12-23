@@ -1456,6 +1456,55 @@ static int curved_edges_behind_another(GVC_t *gvc) {
   return 0;
 }
 
+/* splines=curved and an edge that runs up the ranks, or leftward in one:
+ * dot wrote it from its head to its tail, with the arrowhead at its tail.
+ * Every edge must start within 15 points of its tail and end within 15 of
+ * its head, with its one arrow at the end. */
+static int curved_edges_from_their_tails(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { splines=curved; a -> c; c -> a }",
+      "digraph { splines=curved; { rank=same; a; c } c -> a; a -> c }",
+  };
+  for (size_t i = 0; i < sizeof(graphs) / sizeof(graphs[0]); i++) {
+    Agraph_t *graph = agmemread(graphs[i]);
+    if (graph == NULL) {
+      fprintf(stderr, "curved edges from their tails, %zu: no graph read\n",
+              i);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    int failed = agreseterrors() != 0;
+    int astray = 0;
+    int drawn = 0;
+    for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+      for (Agedge_t *e = agfstout(graph, n); e != NULL;
+           e = agnxtout(graph, e)) {
+        if (ED_spl(e) == NULL || ED_spl(e)->size != 1) {
+          astray++;
+          continue;
+        }
+        drawn++;
+        const bezier bz = ED_spl(e)->list[0];
+        if (bz.sflag != 0 || bz.eflag == 0 ||
+            !on_node(bz.list[0], agtail(e)) || !on_node(bz.ep, aghead(e))) {
+          astray++;
+        }
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || drawn != 2 || astray != 0) {
+      fprintf(stderr,
+              "curved edges from their tails, %zu: error %d, %d drawn, "
+              "%d astray\n",
+              i, failed, drawn, astray);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* With concentrate, the virtual edges merged away are kept in a record and
  * freed with the layout. A packed graph is laid out a component at a time,
  * and here clusters share nodes, so that components share edges: the second
@@ -1724,6 +1773,7 @@ int main(void) {
       fdp_a_node_named_as_a_cluster(gvc) != 0 ||
       xdot_with_a_tail_not_counted(gvc) != 0 ||
       curved_edges_behind_another(gvc) != 0 ||
+      curved_edges_from_their_tails(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
