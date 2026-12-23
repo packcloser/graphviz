@@ -736,6 +736,18 @@ edit "${gv}/lib/dotgen/dotsplines.c" \
 apply flat-label-turned.patch "${gv}/lib/dotgen/dotsplines.c" bdbfe73f281ab0b65fd44232f893b5e4d2c490272bd3ce5db2f47e7b1f471395 \
   'packcloser: the size of an edge.s label as the layout sees it'
 
+# make_flat_labeled_edge (lib/dotgen/dotsplines.c) routes a labelled edge
+# between two nodes of one rank that are not neighbours, by the label's
+# place in the rank above. For splines=line it bends the edge at the
+# label's side, half the label's height from its centre, and took the
+# height as written: under rankdir=LR or RL, where the layout has the label
+# turned, the bend was inside the label. The edit has it read the size
+# turned, by the function flat-label-turned.patch adds.
+edit "${gv}/lib/dotgen/dotsplines.c" \
+  's|^    lp.y -= ED_label(e)->dimen.y / 2.0;$|    lp.y -= size_of(e).y / 2.0;|' \
+  '^    lp.y -= size_of(e).y / 2.0;$' \
+  "make_flat_labeled_edge's bend of a line at its label"
+
 # interclexp (lib/dotgen/cluster.c) goes through the edges that leave a
 # cluster. One that runs within a rank beside the edge before it, with the
 # same ends, is marked as standing behind that edge and passed over as "an
