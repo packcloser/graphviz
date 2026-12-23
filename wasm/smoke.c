@@ -1303,6 +1303,41 @@ static int a_rank_regrown_under_a_cluster(GVC_t *gvc) {
   return 0;
 }
 
+/* An edge to a cluster is cut at the cluster's box. concentrate left one of
+ * this graph's a stub at its head, far from the cluster at its tail, and
+ * the line through the stub's end missed the box: an error and an
+ * assertion. The layout must end with no error. */
+static int a_stub_that_misses_its_cluster(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph G4573 { concentrate=true; compound=true; "
+      "ordering=out; pack=8; n0; n1; n2; n3; n4; n5; n6; "
+      "subgraph cluster_0 { n0; n1; n6; subgraph cluster_1 { "
+      "n4; } n1 -> n0; n1 -> n6 [ltail=cluster_1]; } { "
+      "rank=same; n2; n5; n2 -> n5; n5 -> n2; } { rank=same; "
+      "n3; n5; n3 -> n5; } n4 -> n3; n4 -> n3 [dir=both, "
+      "ltail=cluster_0]; n0 -> n3 [headport=w]; n0 -> n2 "
+      "[tailport=s, ltail=cluster_1]; n4 -> n3; n4 -> n3 "
+      "[lhead=cluster_1, ltail=cluster_1]; n4 -> n3 "
+      "[lhead=cluster_0]; n4 -> n3 [label=\"L7\", "
+      "constraint=false]; n3 -> n4 [lhead=cluster_1]; n3 -> n4 "
+      "[lhead=cluster_0]; n0 -> n2 [tailport=w]; n0 -> n3; n3 "
+      "-> n0 [lhead=cluster_1, ltail=cluster_1]; }");
+  if (graph == NULL) {
+    fputs("a stub that misses its cluster: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  int failed = agreseterrors() != 0;
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (failed) {
+    fputs("a stub that misses its cluster: dot reported an error\n", stderr);
+    return 1;
+  }
+  return 0;
+}
+
 /* With concentrate, the virtual edges merged away are kept in a record and
  * freed with the layout. A packed graph is laid out a component at a time,
  * and here clusters share nodes, so that components share edges: the second
@@ -1567,6 +1602,7 @@ int main(void) {
       a_labelled_flat_edge_behind_another(gvc) != 0 ||
       an_edge_marked_by_the_component_before(gvc) != 0 ||
       a_rank_regrown_under_a_cluster(gvc) != 0 ||
+      a_stub_that_misses_its_cluster(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
