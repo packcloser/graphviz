@@ -1414,6 +1414,48 @@ static int xdot_with_a_tail_not_counted(GVC_t *gvc) {
   return 0;
 }
 
+/* splines=curved and two edges between the same two nodes, one standing
+ * behind the other: dot installed one twice and lost the other. Every edge
+ * must be drawn, once: an edge each way in a rank, a labelled one beside a
+ * plain one, and an edge each way with ports. */
+static int curved_edges_behind_another(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { splines=curved; { rank=same; a; c } c -> a; a -> c }",
+      "digraph { splines=curved; { rank=same; a; b; c }"
+      " a -> c [label=x]; a -> c; a -> b }",
+      "digraph { splines=curved; subgraph cluster_0 { }"
+      " a -> b [tailport=s]; b -> a [tailport=s] }",
+  };
+  for (size_t i = 0; i < sizeof(graphs) / sizeof(graphs[0]); i++) {
+    Agraph_t *graph = agmemread(graphs[i]);
+    if (graph == NULL) {
+      fprintf(stderr, "curved edges behind another, %zu: no graph read\n", i);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    int failed = agreseterrors() != 0;
+    int amiss = 0;
+    for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+      for (Agedge_t *e = agfstout(graph, n); e != NULL;
+           e = agnxtout(graph, e)) {
+        if (ED_spl(e) == NULL || ED_spl(e)->size != 1) {
+          amiss++;
+        }
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || amiss != 0) {
+      fprintf(stderr,
+              "curved edges behind another, %zu: error %d, %d not drawn once\n",
+              i, failed, amiss);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* With concentrate, the virtual edges merged away are kept in a record and
  * freed with the layout. A packed graph is laid out a component at a time,
  * and here clusters share nodes, so that components share edges: the second
@@ -1681,6 +1723,7 @@ int main(void) {
       a_stub_that_misses_its_cluster(gvc) != 0 ||
       fdp_a_node_named_as_a_cluster(gvc) != 0 ||
       xdot_with_a_tail_not_counted(gvc) != 0 ||
+      curved_edges_behind_another(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
