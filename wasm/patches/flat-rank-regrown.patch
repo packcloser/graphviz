@@ -1,0 +1,32 @@
+--- lib/dotgen/flat.c
++++ lib/dotgen/flat.c
+@@ -16,6 +16,21 @@
+ #include <stddef.h>
+ #include <util/alloc.h>
+ #include <util/gv_math.h>
++
++/* packcloser: the root's rank r has moved. A cluster with a leader in the
++ * rank is pointed into it again by rec_reset_vlists; one with none is not,
++ * and has no node of its own there: its part of the rank is emptied. */
++static void unlead(graph_t *root, graph_t *g, int r) {
++  for (int c = 1; c <= GD_n_cluster(g); c++) {
++    graph_t *const sub = GD_clust(g)[c];
++    unlead(root, sub, r);
++    if (GD_rankleader(sub) && r >= GD_minrank(sub) && r <= GD_maxrank(sub) &&
++        GD_rankleader(sub)[r] == NULL) {
++      GD_rank(sub)[r].v = GD_rank(root)[r].v;
++      GD_rank(sub)[r].n = 0;
++    }
++  }
++}
+ 
+ static node_t *make_vn_slot(graph_t *g, int r, int pos) {
+   int i;
+@@ -26,6 +41,7 @@
+                                  GD_rank(g)[r].an + 1, sizeof(node_t *));
+   ++GD_rank(g)[r].an;
+   GD_rank(g)[r].v = GD_rank(g)[r].av;
++  unlead(g, g, r);
+   node_t **const v = GD_rank(g)[r].v;
+   for (i = GD_rank(g)[r].n; i > pos; i--) {
+     v[i] = v[i - 1];

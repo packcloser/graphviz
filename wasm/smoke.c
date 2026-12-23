@@ -525,6 +525,7 @@ static int labelled_subgraphs_laid_out(GVC_t *gvc) {
  * anew, to the next that asks for its size, and the read then finds that. */
 void __real_free(void *block);
 size_t malloc_usable_size(void *block);
+void *__real_realloc(void *block, size_t size);
 static int freed_is_kept;
 void __wrap_free(void *block) {
   if (block != NULL) {
@@ -533,6 +534,22 @@ void __wrap_free(void *block) {
   if (!freed_is_kept) {
     __real_free(block);
   }
+}
+
+/* realloc too, while freed_is_kept is set: a block that grows is moved every
+ * time, and the one it leaves is overwritten and kept. */
+void *__wrap_realloc(void *block, size_t size) {
+  if (!freed_is_kept || block == NULL || size == 0) {
+    return __real_realloc(block, size);
+  }
+  void *moved = malloc(size);
+  if (moved == NULL) {
+    return NULL;
+  }
+  const size_t held = malloc_usable_size(block);
+  memcpy(moved, block, held < size ? held : size);
+  memset(block, 0xA5, held);
+  return moved;
 }
 
 /* Clusters that share nodes: one takes them, and the other is left with a
@@ -1256,6 +1273,36 @@ static int an_edge_marked_by_the_component_before(GVC_t *gvc) {
   return 0;
 }
 
+/* A labelled edge between two nodes of one rank has the rank above grown for
+ * its label, and the rank moves. A cluster with no node of its own in that
+ * rank kept its part of the rank that was freed, and dot read it. The freed
+ * blocks are kept and overwritten, so that the read finds no node. dot
+ * reports errors for this graph: that the process goes on is the check. */
+static int a_rank_regrown_under_a_cluster(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph G798 { pack=8; subgraph cluster_0 { n3 -> n4 "
+      "[sametail=t1]; subgraph cluster_1 { n8 -> n2 [minlen=0, "
+      "headport=w, weight=5, sametail=t1]; n1; n0; } } subgraph "
+      "cluster_2 { n0; n3; n8; subgraph cluster_3 { n1; n4; "
+      "subgraph cluster_4 { n1 -> n2 [minlen=0]; n5 -> n8 "
+      "[headport=w]; n7; } { rank=same; n1; n6; } } { "
+      "rank=same; n7; n7; } } subgraph cluster_5 { n2 -> n1; } "
+      "{ rank=same; n6; n0; } n1 -> n0 [dir=both]; n2 -> n8 "
+      "[label=\"L\"]; n5 -> n7 [sametail=t1]; n7 -> n5 [minlen=0, "
+      "label=\"L\"]; n4 -> n4; n6 -> n2 [minlen=0]; n2 -> n4; }");
+  if (graph == NULL) {
+    fputs("a rank regrown: no graph read\n", stderr);
+    return 1;
+  }
+  freed_is_kept = 1;
+  gvLayout(gvc, graph, "dot");
+  freed_is_kept = 0;
+  agreseterrors();
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 /* With concentrate, the virtual edges merged away are kept in a record and
  * freed with the layout. A packed graph is laid out a component at a time,
  * and here clusters share nodes, so that components share edges: the second
@@ -1519,6 +1566,7 @@ int main(void) {
       packed_label_ranks(gvc) != 0 ||
       a_labelled_flat_edge_behind_another(gvc) != 0 ||
       an_edge_marked_by_the_component_before(gvc) != 0 ||
+      a_rank_regrown_under_a_cluster(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
