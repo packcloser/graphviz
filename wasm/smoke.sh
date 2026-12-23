@@ -23,6 +23,8 @@
 # to rank a packed graph with a labelled edge as it is ranked without pack,
 # to draw a labelled edge that stands behind another between two nodes of
 # one rank, and one a packed graph's component before left marked,
+# to lay out, with every block that moved overwritten, a graph whose rank
+# grows for a label under a cluster with no node of its own there,
 # to free a packed layout that failed, and one that failed after concentrate
 # merged edges two components share, to get one drawing from fdp for one graph
 # wherever the allocator puts it and one from sfdp and from neato's mode=hier
@@ -58,7 +60,7 @@ trap 'rm -rf "${work}"' EXIT
   -I "${include}/lib/cdt" -I "${include}/lib/common" -I "${include}/lib/pathplan" \
   "${here}/smoke.c" "${library}/lib/libgraphviz.a" \
   -lwasi-emulated-mman -lwasi-emulated-getpid -lwasi-emulated-signal -lwasi-emulated-process-clocks \
-  -Wl,-z,stack-size=8388608 -Wl,--wrap=free \
+  -Wl,-z,stack-size=8388608 -Wl,--wrap=free -Wl,--wrap=realloc \
   -o "${work}/smoke.wasm"
 echo "linked: $(wc -c < "${work}/smoke.wasm" | tr -d ' ') bytes"
 

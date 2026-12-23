@@ -604,6 +604,18 @@ edit "${gv}/lib/dotgen/flat.c" \
   '^  ED_adjacent(e) = 0;   if (ND_order(tn) < ND_order(hn)) {$' \
   "checkFlatAdjacent's start"
 
+# A label on an edge between two nodes of one rank is given a node in the
+# rank above: make_vn_slot (lib/dotgen/flat.c) grows that rank of the root
+# by one, which moves it. A cluster's part of a rank is a pointer into the
+# root's, and rec_reset_vlists points it into the new one from the cluster's
+# leader there. A cluster with no node of its own in the rank has no leader
+# (save_vlist's edit, above) and is passed over: its part still pointed into
+# the rank that was freed, and contain_nodes read it. The patch has
+# make_vn_slot empty the part of every cluster with no leader in the rank it
+# grows.
+apply flat-rank-regrown.patch "${gv}/lib/dotgen/flat.c" e6784c41c4e17a670e8006eda1c597206f60f026e2b9a6d76f2b14dc19874bac \
+  "packcloser: the root's rank r has moved"
+
 # ortho cuts the room round the nodes into rectangles (partition,
 # lib/ortho/partition.c), which takes two coordinates for one when they are
 # within C_EPS of each other, or when adding C_EPS to the lower rounds up to
