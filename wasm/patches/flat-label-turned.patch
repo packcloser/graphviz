@@ -1,0 +1,82 @@
+--- lib/dotgen/dotsplines.c
++++ lib/dotgen/dotsplines.c
+@@ -930,6 +930,17 @@
+     p.y = -i;
+   }
+   return add_pointf(p, del);
++}
++
++/* packcloser: the size of an edge's label as the layout sees it, which is
++ * turned a quarter when the graph's rankdir is LR or RL. makeSimpleFlatLabels
++ * and the sort it orders its labels by took it as written, and looked for a
++ * label's width in the room left for its height. */
++static pointf size_of(edge_t *e) {
++  pointf size = ED_label(e)->dimen;
++  if (GD_flip(dot_root(agtail(e))))
++    SWAP(&size.x, &size.y);
++  return size;
+ }
+ 
+ /* lexicographically order edges by
+@@ -947,8 +958,8 @@
+ 
+   if (ED_label(e0)) {
+     if (ED_label(e1)) {
+-      sz0 = ED_label(e0)->dimen;
+-      sz1 = ED_label(e1)->dimen;
++      sz0 = size_of(e0);
++      sz1 = size_of(e1);
+       if (sz0.x > sz1.x)
+         return -1;
+       if (sz0.x < sz1.x)
+@@ -1007,23 +1018,23 @@
+   points[pointn++] = hp;
+   clip_and_install(e, aghead(e), points, pointn, &sinfo);
+   ED_label(e)->pos.x = ctrx;
+-  ED_label(e)->pos.y = tp.y + (ED_label(e)->dimen.y + LBL_SPACE) / 2.0;
++  ED_label(e)->pos.y = tp.y + (size_of(e).y + LBL_SPACE) / 2.0;
+   ED_label(e)->set = true;
+ 
+   miny = tp.y + LBL_SPACE / 2.0;
+-  maxy = miny + ED_label(e)->dimen.y;
+-  uminx = ctrx - ED_label(e)->dimen.x / 2.0;
+-  umaxx = ctrx + ED_label(e)->dimen.x / 2.0;
++  maxy = miny + size_of(e).y;
++  uminx = ctrx - size_of(e).x / 2.0;
++  umaxx = ctrx + size_of(e).x / 2.0;
+ 
+   unsigned i;
+   for (i = 1; i < n_lbls; i++) {
+     e = earray[i];
+     if (i % 2) { /* down */
+       if (i == 1) {
+-        lminx = ctrx - ED_label(e)->dimen.x / 2.0;
+-        lmaxx = ctrx + ED_label(e)->dimen.x / 2.0;
++        lminx = ctrx - size_of(e).x / 2.0;
++        lmaxx = ctrx + size_of(e).x / 2.0;
+       }
+-      miny -= LBL_SPACE + ED_label(e)->dimen.y;
++      miny -= LBL_SPACE + size_of(e).y;
+       points[0] = tp;
+       points[1] = (pointf){.x = tp.x, .y = miny - LBL_SPACE};
+       points[2] = (pointf){.x = hp.x, .y = points[1].y};
+@@ -1032,7 +1043,7 @@
+       points[5] = (pointf){.x = lmaxx, .y = miny};
+       points[6] = (pointf){.x = lminx, .y = miny};
+       points[7] = (pointf){.x = lminx, .y = tp.y};
+-      ctry = miny + ED_label(e)->dimen.y / 2.0;
++      ctry = miny + size_of(e).y / 2.0;
+     } else { /* up */
+       points[0] = tp;
+       points[1] = (pointf){.x = uminx, .y = tp.y};
+@@ -1042,8 +1053,8 @@
+       points[5] = hp;
+       points[6] = (pointf){.x = hp.x, .y = maxy + LBL_SPACE};
+       points[7] = (pointf){.x = tp.x, .y = maxy + LBL_SPACE};
+-      ctry = maxy + ED_label(e)->dimen.y / 2.0 + LBL_SPACE;
+-      maxy += ED_label(e)->dimen.y + LBL_SPACE;
++      ctry = maxy + size_of(e).y / 2.0 + LBL_SPACE;
++      maxy += size_of(e).y + LBL_SPACE;
+     }
+     poly.pn = 8;
+     poly.ps = (Ppoint_t *)points;

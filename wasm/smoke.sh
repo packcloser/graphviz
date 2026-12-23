@@ -32,6 +32,9 @@
 # to draw curved two edges of which one stands behind the other, each from
 # its tail to its head, and a self loop as a loop with the node's other
 # edge reaching the node,
+# to route each edge between two neighbours in a rank of a graph laid out
+# left to right, one of them with a wide label, and none through a label
+# when several have one,
 # to free a packed layout that failed, and one that failed after concentrate
 # merged edges two components share, to get one drawing from fdp for one graph
 # wherever the allocator puts it and one from sfdp and from neato's mode=hier

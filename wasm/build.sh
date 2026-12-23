@@ -722,6 +722,20 @@ edit "${gv}/lib/dotgen/dotsplines.c" \
   '^    if (et == EDGETYPE_CURVED && agtail(e0) != aghead(e0)) {$' \
   "dot_splines_' choice of the curved edges"
 
+# dot lays every graph out top to bottom and turns the result for rankdir=LR
+# or RL, so in such a graph a label's width is its height to the layout.
+# makeSimpleFlatLabels (lib/dotgen/dotsplines.c), which routes the edges
+# between two neighbours in a rank when one has a label, took the label's
+# size as written: with a label wider than the room left for its height it
+# built a polygon that crosses itself for the next edge, pathplan printed
+# "triangulation failed", and that edge and those after it got no route of
+# their own. The sort it orders the labels by (edgelblcmpfn), widest first,
+# read them as written too, and the room round each stack is sized from its
+# first label: with labels of different heights an edge was routed through
+# a label. The patch has both read the size turned, as the rest of dot does.
+apply flat-label-turned.patch "${gv}/lib/dotgen/dotsplines.c" bdbfe73f281ab0b65fd44232f893b5e4d2c490272bd3ce5db2f47e7b1f471395 \
+  'packcloser: the size of an edge.s label as the layout sees it'
+
 # ortho cuts the room round the nodes into rectangles (partition,
 # lib/ortho/partition.c), which takes two coordinates for one when they are
 # within C_EPS of each other, or when adding C_EPS to the lower rounds up to
