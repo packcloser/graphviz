@@ -1165,6 +1165,56 @@ static int a_shared_end_from_opposite_sides(GVC_t *gvc) {
   return 0;
 }
 
+/* Two edges that share a head by samehead at a node with self loops: dot
+ * widens such a node to keep room for the loops, and the shared end was set
+ * on the outline of the widened node, 19 points off the node itself. Each
+ * edge into n1 must end within 3 points of n1's box, with the default
+ * splines, as lines and curved. */
+static int a_shared_end_at_a_node_with_loops(GVC_t *gvc) {
+  static const char *const kinds[] = {"true", "line", "curved"};
+  for (size_t at = 0; at < sizeof(kinds) / sizeof(kinds[0]); at++) {
+    char text[256];
+    snprintf(text, sizeof(text),
+             "digraph { splines=%s; { rank=same; n0; n2; } { rank=min; n0; n1; }"
+             " n0 -> n1 [samehead=h1]; n0 -> n2; n2 -> n1 [samehead=h1];"
+             " n1 -> n1; n1 -> n1; }",
+             kinds[at]);
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL) {
+      fputs("a shared end at loops: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    int failed = agreseterrors() != 0;
+    Agnode_t *const n1 = agnode(graph, "n1", 0);
+    int ends = 0;
+    int short_of = 0;
+    for (Agedge_t *e = agfstin(graph, n1); e != NULL; e = agnxtin(graph, e)) {
+      if (agtail(e) == n1 || ED_spl(e) == NULL || ED_spl(e)->size != 1) {
+        continue;
+      }
+      ends++;
+      const bezier bz = ED_spl(e)->list[0];
+      const pointf end = bz.eflag ? bz.ep : bz.list[bz.size - 1];
+      if (fabs(end.x - ND_coord(n1).x) > ND_xsize(n1) / 2 + 3 ||
+          fabs(end.y - ND_coord(n1).y) > ND_ysize(n1) / 2 + 3) {
+        short_of++;
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || ends != 2 || short_of != 0) {
+      fprintf(stderr,
+              "a shared end at loops: splines=%s, error %d, %d ends, %d short"
+              " of the node\n",
+              kinds[at], failed, ends, short_of);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* A labelled edge has every rank of its graph doubled. With pack, dot ranked
  * the components singly and positioned and routed them as if doubly, and a
  * flat edge in rank 1 had the rank before the first read for it. The read
@@ -2171,6 +2221,7 @@ int main(void) {
       constraints_in_a_circle(gvc) != 0 ||
       newrank_components_sharing_edges(gvc) != 0 ||
       a_shared_end_from_opposite_sides(gvc) != 0 ||
+      a_shared_end_at_a_node_with_loops(gvc) != 0 ||
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||

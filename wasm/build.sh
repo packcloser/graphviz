@@ -748,6 +748,26 @@ edit "${gv}/lib/dotgen/dotsplines.c" \
   '^    lp.y -= size_of(e).y / 2.0;$' \
   "make_flat_labeled_edge's bend of a line at its label"
 
+# sameport (lib/dotgen/sameport.c) puts the end edges share on the node's
+# outline, by clipping a line from the node's centre at its shape. It runs
+# before the edges are routed, when a node with self loops still has the
+# width dot gave it to keep room for them (make_LR_constraints, position.c;
+# put back as dot_splines_ starts, dotsplines.c), and a shape is sized by
+# its node's width: the shared end was set on an outline wider than the
+# node's, 19 points off the node in the issue's graph. The edits have
+# sameport read the node at its own width, which position keeps in ND_mval,
+# and put the wide one back for dot_splines_ to find. The length of the line
+# it clips is taken before, from the wide node as it was: the clip ends
+# where it did for a shape that does not go by the node's width.
+edit "${gv}/lib/dotgen/sameport.c" \
+  's|^\(    r = fmax(ND_lw(u) + ND_rw(u), ND_ht(u) + GD_ranksep(agraphof(u)));\) // far away$|\1 const double wide = ND_rw(u); if (ND_other(u).list) ND_rw(u) = ND_mval(u);|' \
+  '^    r = fmax(ND_lw(u) + ND_rw(u), ND_ht(u) + GD_ranksep(agraphof(u))); const double wide = ND_rw(u); if (ND_other(u).list) ND_rw(u) = ND_mval(u);$' \
+  "sameport's reach past the node"
+edit "${gv}/lib/dotgen/sameport.c" \
+  's|^    prt.constrained = false;$|    ND_rw(u) = wide; &|' \
+  '^    ND_rw(u) = wide;     prt.constrained = false;$' \
+  "sameport's port, once placed"
+
 # interclexp (lib/dotgen/cluster.c) goes through the edges that leave a
 # cluster. One that runs within a rank beside the edge before it, with the
 # same ends, is marked as standing behind that edge and passed over as "an
