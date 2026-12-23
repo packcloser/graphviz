@@ -1,0 +1,62 @@
+--- lib/dotgen/dotsplines.c
++++ lib/dotgen/dotsplines.c
+@@ -1742,7 +1742,12 @@
+   delr = abs(ND_rank(hn) - ND_rank(tn));
+   if (delr == 1 || (delr == 2 && (GD_has_labels(g->root) & EDGE_LABEL)))
+     return 0;
+-  if (agtail(fe) == agtail(e)) {
++  /* packcloser: the whole edge is drawn here, once, from its node of the
++   * lower rank, whichever piece of its chain of virtual edges fe is: with
++   * concentrate an edge has several, and one need not start at either end */
++  if (ED_spl(e))
++    return -1;
++  if (ND_rank(tn) < ND_rank(hn)) {
+     *hp = hn;
+     startp = add_pointf(ND_coord(tn), ED_tail_port(e).p);
+     endp = add_pointf(ND_coord(hn), ED_head_port(e).p);
+@@ -1847,8 +1852,43 @@
+ 
+   /* compute the spline points for the edge */
+ 
+-  if (et == EDGETYPE_LINE && makeLineEdge(g, fe, &pointfs, &hn)) {
+-  } else {
++  /* packcloser: each edge of the group gets its own whole line, installed
++   * from the edge's own upper node for the line to be clipped at it: the
++   * piece in hand can start at a virtual node, and can stand for an edge that
++   * has its line already while another of the group has none */
++  bool whole = false;
++  for (unsigned j = 0; et == EDGETYPE_LINE && j < cnt; j++) {
++    points_t line = {0};
++    const int made = makeLineEdge(g, edges[j], &line, &hn);
++    if (made == 0) {
++      LIST_FREE(&line);
++      if (whole)
++        continue;
++      break;
++    }
++    whole = true;
++    if (made > 0) {
++      edge_t *orig = edges[j];
++      while (ED_edge_type(orig) != NORMAL)
++        orig = ED_to_orig(orig);
++      edge_t *from = orig;
++      if (aghead(orig) != hn) {
++        makefwdedge(&fwdedge.out, orig);
++        from = &fwdedge.out;
++      }
++      for (size_t k = 1; k + 1 < LIST_SIZE(&line); k++)
++        LIST_AT(&line, k)->x += sp->Multisep * (j - (cnt - 1) / 2.0);
++      LIST_SYNC(&line);
++      clip_and_install(from, hn, LIST_FRONT(&line), LIST_SIZE(&line), &sinfo);
++    }
++    LIST_FREE(&line);
++  }
++  if (whole) {
++    LIST_FREE(&pointfs);
++    LIST_FREE(&pointfs2);
++    return;
++  }
++  {
+     bool is_spline = et == EDGETYPE_SPLINE;
+     boxes_t boxes = {0};
+     segfirst = e;

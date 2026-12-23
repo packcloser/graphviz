@@ -1294,6 +1294,112 @@ static int a_shared_end_in_a_cluster(GVC_t *gvc) {
   return 0;
 }
 
+/* Edges over several ranks drawn as lines with concentrate, which merges
+ * the ends of their chains: an edge was drawn twice, once from its head's
+ * centre to its tail. Under each rankdir every edge between two nodes must
+ * have one part, from its tail to its head with the arrow at its end. */
+static int a_line_drawn_once_with_concentrate(GVC_t *gvc) {
+  static const char *const dirs[] = {"TB", "LR", "BT", "RL"};
+  for (size_t at = 0; at < sizeof(dirs) / sizeof(dirs[0]); at++) {
+    char text[256];
+    snprintf(text, sizeof(text),
+             "digraph { rankdir=%s; splines=line; concentrate=true; n3 -> n3;"
+             " n2 -> n0 [minlen=2]; n1 -> n0; n2 -> n3 [weight=0]; }",
+             dirs[at]);
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL) {
+      fputs("a line with concentrate: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    int failed = agreseterrors() != 0;
+    int edges = 0;
+    int wrong = 0;
+    for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+      for (Agedge_t *e = agfstout(graph, n); e != NULL;
+           e = agnxtout(graph, e)) {
+        if (aghead(e) == n) {
+          continue;
+        }
+        edges++;
+        if (ED_spl(e) == NULL || ED_spl(e)->size != 1) {
+          wrong++;
+          continue;
+        }
+        const bezier bz = ED_spl(e)->list[0];
+        if (bz.sflag != 0 || bz.eflag == 0 || !on_node(bz.list[0], n) ||
+            !on_node(bz.ep, aghead(e))) {
+          wrong++;
+        }
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || edges != 3 || wrong != 0) {
+      fprintf(stderr,
+              "a line with concentrate: rankdir=%s, error %d, %d of %d edges"
+              " not one line from tail to head\n",
+              dirs[at], failed, wrong, edges);
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* Two edges drawn as lines between the same two nodes over several ranks,
+ * one with a port at a node and one with none: both were drawn along the
+ * first one's line, so the one with no port ended at the other's port.
+ * Under each rankdir the edge with no port must end on the node, away from
+ * where the edge with the port starts. */
+static int a_line_at_its_own_ends(GVC_t *gvc) {
+  static const struct {
+    const char *dir;
+    const char *port;
+  } cases[] = {{"TB", "e"}, {"LR", "n"}, {"BT", "e"}, {"RL", "n"}};
+  for (size_t at = 0; at < sizeof(cases) / sizeof(cases[0]); at++) {
+    char text[256];
+    snprintf(text, sizeof(text),
+             "digraph { rankdir=%s; splines=line; a -> x -> y -> b;"
+             " a:%s -> b; b -> a; }",
+             cases[at].dir, cases[at].port);
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL) {
+      fputs("a line at its own ends: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    int failed = agreseterrors() != 0;
+    Agnode_t *a = agnode(graph, "a", 0);
+    Agnode_t *b = agnode(graph, "b", 0);
+    Agedge_t *ported = agedge(graph, a, b, NULL, 0);
+    Agedge_t *plain = agedge(graph, b, a, NULL, 0);
+    double apart = -1;
+    int on = 0;
+    if (ported != NULL && plain != NULL && ED_spl(ported) != NULL &&
+        ED_spl(plain) != NULL && ED_spl(ported)->size == 1 &&
+        ED_spl(plain)->size == 1) {
+      const bezier from = ED_spl(ported)->list[0];
+      const bezier to = ED_spl(plain)->list[0];
+      const pointf start = from.sflag != 0 ? from.sp : from.list[0];
+      const pointf end = to.eflag != 0 ? to.ep : to.list[to.size - 1];
+      apart = hypot(end.x - start.x, end.y - start.y);
+      on = on_node(end, a);
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || !on || apart < 10) {
+      fprintf(stderr,
+              "a line at its own ends: rankdir=%s, error %d, the edge with no"
+              " port ends %.1f points from the other's port, on its node %d\n",
+              cases[at].dir, failed, apart, on);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* Two edges that share a head by samehead at a node with self loops: dot
  * widens such a node to keep room for the loops, and the shared end was set
  * on the outline of the widened node, 19 points off the node itself. Each
@@ -2520,6 +2626,8 @@ int main(void) {
       an_edge_between_record_neighbours(gvc) != 0 ||
       a_line_to_a_shared_end_turned(gvc) != 0 ||
       a_shared_end_in_a_cluster(gvc) != 0 ||
+      a_line_drawn_once_with_concentrate(gvc) != 0 ||
+      a_line_at_its_own_ends(gvc) != 0 ||
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||
