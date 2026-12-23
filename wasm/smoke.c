@@ -1554,6 +1554,124 @@ static int curved_beside_a_self_loop(GVC_t *gvc) {
   return 0;
 }
 
+/* rankdir=LR, two neighbours in a rank and three edges between them, one
+ * with a label wider than the room left beside it: dot routed the first two
+ * and gave the third the points of the labelled one, pathplan having failed
+ * on a polygon made for a label not turned. The three must differ. */
+static int a_wide_label_between_neighbours_turned(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { rankdir=LR; { rank=same; a; b }"
+      " a -> b [label=\"a label that is rather long\"]; a -> b; a -> b }",
+      "digraph { rankdir=RL; nodesep=0.02; { rank=same; n2; n4; n1; n0 }"
+      " n1 -> n0 [constraint=false]; n1 -> n0 [label=\"a long label\"];"
+      " n1 -> n0 }",
+  };
+  for (size_t i = 0; i < sizeof(graphs) / sizeof(graphs[0]); i++) {
+    Agraph_t *graph = agmemread(graphs[i]);
+    if (graph == NULL) {
+      fprintf(stderr, "a wide label turned, %zu: no graph read\n", i);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    int failed = agreseterrors() != 0;
+    const bezier *seen[3] = {0};
+    int drawn = 0;
+    int twins = 0;
+    for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+      for (Agedge_t *e = agfstout(graph, n); e != NULL;
+           e = agnxtout(graph, e)) {
+        if (ED_spl(e) == NULL || ED_spl(e)->size != 1 || drawn == 3) {
+          continue;
+        }
+        const bezier *const bz = &ED_spl(e)->list[0];
+        for (int k = 0; k < drawn; k++) {
+          if (seen[k]->size == bz->size &&
+              memcmp(seen[k]->list, bz->list, bz->size * sizeof(pointf)) ==
+                  0) {
+            twins++;
+          }
+        }
+        seen[drawn++] = bz;
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || drawn != 3 || twins != 0) {
+      fprintf(stderr,
+              "a wide label turned, %zu: error %d, %d drawn, %d the same\n", i,
+              failed, drawn, twins);
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* rankdir=LR, two neighbours in a rank and five edges between them, four
+ * with labels of one to five lines: the labels were ordered by their width
+ * as written, the room round them was sized from a label that is not the
+ * widest to the layout, and the edge with no label ran through the label of
+ * five lines. No edge may pass more than 2 points inside another's label. */
+static int labels_between_neighbours_ordered_turned(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph { rankdir=LR; { rank=same; a; b }"
+      " a -> b [label=\"a label that is rather long\"];"
+      " a -> b [label=\"p\\nq\\nr\\ns\\nt\"];"
+      " a -> b [label=\"u\\nv\\nw\"]; a -> b [label=\"k\"]; a -> b }");
+  if (graph == NULL) {
+    fputs("labels ordered turned: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  int failed = agreseterrors() != 0;
+  int through = 0;
+  int drawn = 0;
+  Agnode_t *const a = agfstnode(graph);
+  for (Agedge_t *e = agfstout(graph, a); e != NULL; e = agnxtout(graph, e)) {
+    if (ED_spl(e) == NULL || ED_spl(e)->size != 1) {
+      continue;
+    }
+    drawn++;
+    const bezier bz = ED_spl(e)->list[0];
+    for (Agedge_t *l = agfstout(graph, a); l != NULL; l = agnxtout(graph, l)) {
+      if (l == e || ED_label(l) == NULL) {
+        continue;
+      }
+      const pointf at = ED_label(l)->pos;
+      const double half_x = ED_label(l)->dimen.x / 2 - 2;
+      const double half_y = ED_label(l)->dimen.y / 2 - 2;
+      int inside = 0;
+      for (size_t k = 0; k + 3 < bz.size; k += 3) {
+        for (int step = 0; step <= 20; step++) {
+          const double t = step / 20.0, u = 1 - t;
+          const double x = u * u * u * bz.list[k].x +
+                           3 * u * u * t * bz.list[k + 1].x +
+                           3 * u * t * t * bz.list[k + 2].x +
+                           t * t * t * bz.list[k + 3].x;
+          const double y = u * u * u * bz.list[k].y +
+                           3 * u * u * t * bz.list[k + 1].y +
+                           3 * u * t * t * bz.list[k + 2].y +
+                           t * t * t * bz.list[k + 3].y;
+          if (fabs(x - at.x) < half_x && fabs(y - at.y) < half_y) {
+            inside = 1;
+          }
+        }
+      }
+      through += inside;
+    }
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (failed || drawn != 5 || through != 0) {
+    fprintf(stderr,
+            "labels ordered turned: error %d, %d drawn, %d through a label\n",
+            failed, drawn, through);
+    return 1;
+  }
+  return 0;
+}
+
 /* With concentrate, the virtual edges merged away are kept in a record and
  * freed with the layout. A packed graph is laid out a component at a time,
  * and here clusters share nodes, so that components share edges: the second
@@ -1824,6 +1942,8 @@ int main(void) {
       curved_edges_behind_another(gvc) != 0 ||
       curved_edges_from_their_tails(gvc) != 0 ||
       curved_beside_a_self_loop(gvc) != 0 ||
+      a_wide_label_between_neighbours_turned(gvc) != 0 ||
+      labels_between_neighbours_ordered_turned(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
