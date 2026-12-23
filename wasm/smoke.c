@@ -1215,6 +1215,70 @@ static int a_shared_end_at_a_node_with_loops(GVC_t *gvc) {
   return 0;
 }
 
+/* Three edges that share an end by samehead or sametail, one of them
+ * between two neighbours in a rank: that one is routed in a layout of the
+ * two nodes alone, which did not have the shared end, and it ended 25
+ * points from the two others. Under each rankdir, each way round and for
+ * each attribute, the three ends must be within 2 points of each other. */
+static int a_shared_end_between_neighbours(GVC_t *gvc) {
+  static const char *const dirs[] = {"TB", "LR", "BT", "RL"};
+  for (size_t at = 0; at < 16; at++) {
+    const int head = at % 2 == 0;
+    const char *const at_node = (at / 2) % 2 == 0 ? "b" : "a";
+    const char *const other = (at / 2) % 2 == 0 ? "a" : "b";
+    char text[256];
+    if (head) {
+      snprintf(text, sizeof(text),
+               "digraph { rankdir=%s; { rank=same; a; b }"
+               " %s -> %s [samehead=h]; c -> %s [samehead=h];"
+               " d -> %s [samehead=h] }",
+               dirs[at / 4], other, at_node, at_node, at_node);
+    } else {
+      snprintf(text, sizeof(text),
+               "digraph { rankdir=%s; { rank=same; a; b }"
+               " %s -> %s [sametail=h]; %s -> c [sametail=h];"
+               " %s -> d [sametail=h] }",
+               dirs[at / 4], at_node, other, at_node, at_node);
+    }
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL) {
+      fputs("a shared end between neighbours: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    int failed = agreseterrors() != 0;
+    Agnode_t *const n = agnode(graph, (char *)at_node, 0);
+    pointf ends[3];
+    int found = 0;
+    for (Agedge_t *e = head ? agfstin(graph, n) : agfstout(graph, n);
+         e != NULL && found < 3;
+         e = head ? agnxtin(graph, e) : agnxtout(graph, e)) {
+      if (ED_spl(e) == NULL || ED_spl(e)->size != 1) {
+        continue;
+      }
+      const bezier bz = ED_spl(e)->list[0];
+      ends[found++] = head ? (bz.eflag ? bz.ep : bz.list[bz.size - 1])
+                           : (bz.sflag ? bz.sp : bz.list[0]);
+    }
+    double apart = 0;
+    for (int i = 1; i < found; i++) {
+      apart = fmax(apart, hypot(ends[i].x - ends[0].x, ends[i].y - ends[0].y));
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || found != 3 || apart > 2) {
+      fprintf(stderr,
+              "a shared end between neighbours: rankdir=%s, %s at %s, error"
+              " %d, %d ends, %.1f points apart\n",
+              dirs[at / 4], head ? "samehead" : "sametail", at_node, failed,
+              found, apart);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* A labelled edge has every rank of its graph doubled. With pack, dot ranked
  * the components singly and positioned and routed them as if doubly, and a
  * flat edge in rank 1 had the rank before the first read for it. The read
@@ -2273,6 +2337,7 @@ int main(void) {
       newrank_components_sharing_edges(gvc) != 0 ||
       a_shared_end_from_opposite_sides(gvc) != 0 ||
       a_shared_end_at_a_node_with_loops(gvc) != 0 ||
+      a_shared_end_between_neighbours(gvc) != 0 ||
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||

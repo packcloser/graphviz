@@ -1,0 +1,49 @@
+--- lib/dotgen/dotsplines.c
++++ lib/dotgen/dotsplines.c
+@@ -1162,7 +1162,28 @@
+  * more straightforward and laborious fashion.
+  *
+  * @return 0 on success
++ */
++/* packcloser: an end sameport gave an edge of the graph, given to the edge's
++ * copy in the layout of its two nodes alone. That layout is the graph's
++ * turned a quarter, so the end's place on its node is turned with it. The
++ * copy is taken out of its samehead or sametail, for sameport to leave the
++ * end as it is: there it would see the edges between these two nodes only.
+  */
++static void shared_end(edge_t *auxe, bool head, port given, bool flip) {
++  node_t *const n = head ? aghead(auxe) : agtail(auxe);
++  port prt = given;
++  prt.p = flip ? (pointf){-given.p.y, given.p.x}
++               : (pointf){given.p.y, -given.p.x};
++  prt.order = (unsigned char)fmax(
++      0, fmin(MC_SCALE - 1,
++              MC_SCALE * (ND_lw(n) + prt.p.x) / (ND_lw(n) + ND_rw(n))));
++  if (head)
++    ED_head_port(auxe) = prt;
++  else
++    ED_tail_port(auxe) = prt;
++  agset(auxe, head ? "samehead" : "sametail", "");
++}
++
+ static int make_flat_adj_edges(graph_t *g, edge_t **edges, unsigned cnt,
+                                edge_t *e0, int et) {
+   node_t *n;
+@@ -1243,6 +1264,17 @@
+   GD_dotroot(auxg) = auxg;
+   setEdgeType(auxg, et);
+   dot_init_node_edge(auxg);
++  /* packcloser: an end with no name is one sameport made, for the edges that
++   * share it in the graph: the copies would be routed without it */
++  for (unsigned i = 0; i < cnt; i++) {
++    e = edges[i];
++    for (; ED_edge_type(e) != NORMAL; e = ED_to_orig(e))
++      ;
++    if (ED_tail_port(e).defined && ED_tail_port(e).name == NULL)
++      shared_end(ED_alg(e), false, ED_tail_port(e), GD_flip(g));
++    if (ED_head_port(e).defined && ED_head_port(e).name == NULL)
++      shared_end(ED_alg(e), true, ED_head_port(e), GD_flip(g));
++  }
+ 
+   /* packcloser: the layout of the two nodes merges no edge away, whatever the
+    * graph's concentrate: each edge here is copied its spline from it */
