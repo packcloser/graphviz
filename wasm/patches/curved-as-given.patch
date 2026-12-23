@@ -1,0 +1,26 @@
+--- lib/dotgen/dotsplines.c
++++ lib/dotgen/dotsplines.c
+@@ -401,8 +401,21 @@
+         if (at == own && ED_spl(it) == NULL)
+           edgelist[own++] = it;
+       }
+-      if (own > 0)
+-        makeStraightEdges(g, edgelist, own, et, &sinfo);
++      if (own > 0) {
++        /* packcloser: makeStraightEdges gives each edge its points from its
++         * own tail to its own head, and they are clipped and given arrows
++         * that way round: nothing is swapped for an edge that runs up the
++         * ranks or leftward in one. edge_normalize will turn every such
++         * edge round when dot is done, so each is turned here first. */
++        splineInfo as_given = sinfo;
++        as_given.ignoreSwap = true;
++        makeStraightEdges(g, edgelist, own, et, &as_given);
++        for (unsigned ii = 0; ii < own; ii++) {
++          splines *const made = ED_spl(edgelist[ii]);
++          if (made != NULL && made->size > 0 && sinfo.swapEnds(edgelist[ii]))
++            swap_bezier(&made->list[made->size - 1]);
++        }
++      }
+       free(edgelist);
+     } else if (agtail(e0) == aghead(e0)) {
+       double sizey;
