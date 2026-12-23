@@ -38,6 +38,7 @@
  * are in, and what concentrate merges away. And it lays one graph out three
  * times with sfdp and three with neato's mode=hier: both draw from C's rand()
  * unseeded, and drew a process's first layout one way and the rest another. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -899,6 +900,76 @@ static int ortho_given_no_node(GVC_t *gvc) {
   return 0;
 }
 
+/* Whether a point is on a node, with the room an arrowhead takes. */
+static int on_node(pointf p, Agnode_t *n) {
+  const double room = 15;
+  return fabs(p.x - ND_coord(n).x) <= ND_xsize(n) / 2 + room &&
+         fabs(p.y - ND_coord(n).y) <= ND_ysize(n) / 2 + room;
+}
+
+/* twopi and circo set nodes round circles, and the sides of two nodes' boxes
+ * are then often a rounding apart. ortho's partition takes sides that close
+ * for one and its maze does not: the cells did not fit together, and ortho
+ * stopped on an assertion, read through a null, or routed an edge between
+ * points on neither of its nodes. Each graph must be laid out with no error
+ * and every edge routed from one of its nodes to the other. */
+static int ortho_round_a_circle(GVC_t *gvc) {
+  static const struct {
+    const char *engine;
+    const char *graph;
+  } cases[] = {
+      {"twopi", "digraph { splines=ortho; a -> b; b -> b }"},
+      {"circo", "digraph { splines=ortho; a -> b; b -> c; c -> a }"},
+      {"circo", "digraph G115 { splines=ortho; n5 -> n1; n1 -> n4; n6 -> n6;"
+                " n2 -> n0; n0 -> n1; n2 -> n0 [weight=5]; n2 -> n6; }"},
+      {"twopi", "digraph G1 { splines=ortho; n2; n1; n4 -> n3 [tailport=s];"
+                " n4 -> n5 [dir=both]; n5 -> n3; n5 -> n3; n3 -> n0"
+                " [tailport=s]; n4 -> n5; n2 -> n0; n3 -> n5; }"},
+      /* sides one binary step over C_EPS apart, which the partition's
+       * comparisons round away */
+      {"nop", "digraph { splines=ortho; notranslate=true; a [pos=\"290,280\"];"
+              " b [pos=\"290.0000001,420\"]; a -> b }"},
+  };
+  for (size_t k = 0; k < sizeof(cases) / sizeof(cases[0]); k++) {
+    Agraph_t *graph = agmemread(cases[k].graph);
+    if (graph == NULL) {
+      fprintf(stderr, "ortho round a circle, graph %zu: no graph read\n", k);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, cases[k].engine);
+    int failed = agreseterrors() != 0;
+    int astray = 0;
+    for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+      for (Agedge_t *e = agfstout(graph, n); e != NULL;
+           e = agnxtout(graph, e)) {
+        if (ED_spl(e) == NULL || ED_spl(e)->size == 0) {
+          astray++;
+          continue;
+        }
+        const bezier first = ED_spl(e)->list[0];
+        const bezier last = ED_spl(e)->list[ED_spl(e)->size - 1];
+        const pointf from = first.list[0];
+        const pointf to = last.list[last.size - 1];
+        if (!(on_node(from, agtail(e)) && on_node(to, aghead(e))) &&
+            !(on_node(from, aghead(e)) && on_node(to, agtail(e)))) {
+          astray++;
+        }
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || astray != 0) {
+      fprintf(stderr,
+              "ortho round a circle, graph %zu: error %d, %d edges not routed"
+              " between their nodes\n",
+              k, failed, astray);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* A labelled edge has every rank of its graph doubled. With pack, dot ranked
  * the components singly and positioned and routed them as if doubly, and a
  * flat edge in rank 1 had the rank before the first read for it. The read
@@ -1191,6 +1262,7 @@ int main(void) {
       an_ordering_edge_turned_round(gvc) != 0 ||
       ortho_cells_forgotten(gvc) != 0 ||
       ortho_given_no_node(gvc) != 0 ||
+      ortho_round_a_circle(gvc) != 0 ||
       packed_label_ranks(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
