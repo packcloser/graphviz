@@ -37,12 +37,14 @@
 # when several have one,
 # to draw every edge of three between two nodes in one rank, one of them in
 # a cluster,
+# to free a layout given up under ordering without going through an edge
+# to a node already freed,
 # to free a packed layout that failed, and one that failed after concentrate
 # merged edges two components share, to get one drawing from fdp for one graph
 # wherever the allocator puts it and one from sfdp and from neato's mode=hier
 # however many layouts came before, to lay out and free two labelled subgraphs
 # of one root over and over, to lay out graphs whose clusters share nodes
-# with every freed block overwritten, to lay out and free seven graphs a
+# with every freed block overwritten, to lay out and free eight graphs a
 # thousand times each with a heap that does not grow, then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -144,5 +146,5 @@ echo "the fdp engine: one graph, forty heaps, one drawing"
 echo "the sfdp engine and neato's mode=hier: one graph, three layouts each, one drawing"
 echo "the dot engine: two labelled subgraphs of one root laid out and freed, eight times over"
 echo "the dot engine: clusters that share nodes laid out, with every freed block overwritten"
-echo "the dot engine: seven graphs laid out and freed a thousand times each, and the heap has not grown"
+echo "the dot engine: eight graphs laid out and freed a thousand times each, and the heap has not grown"
 echo "the dot engine: 5 nodes laid out"
