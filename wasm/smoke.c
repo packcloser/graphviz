@@ -1375,6 +1375,45 @@ static int fdp_a_node_named_as_a_cluster(GVC_t *gvc) {
   return 0;
 }
 
+/* xdot declares an edge's _tdraw_ only for a graph counted as having an
+ * arrow at a tail, and sets it for every edge with one drawn. For this
+ * graph the two disagreed, and the attribute set was a null. The drawing
+ * must be written, with a tail's in it. */
+static int xdot_with_a_tail_not_counted(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph C10305 { pack=30; concentrate=true; "
+      "splines=ortho; subgraph cluster_0 { n5; n1; subgraph "
+      "cluster_1 { n4 -> n4; n1; n4; n5; } } subgraph cluster_2 "
+      "{ n4 -> n4; n3 -> n3; n2 -> n5 [tailport=e]; n2; } "
+      "subgraph cluster_3 { n1 -> n5; n4; n0; n3; } subgraph "
+      "cluster_4 { n5 -> n4; n0 -> n5; n4 -> n5 [headport=w]; "
+      "n3 -> n5 [samehead=h1]; n0 -> n5 [constraint=false]; n4 "
+      "-> n5 [headport=w]; n0; n3; } n0 -> n2 [label=\"L6\"]; n1 "
+      "-> n3; n4 -> n0 [tailport=e]; n0 -> n4; n4 -> n5; }");
+  if (graph == NULL) {
+    fputs("xdot, a tail not counted: no graph read\n", stderr);
+    return 1;
+  }
+  gvLayout(gvc, graph, "dot");
+  agreseterrors();
+  char *drawing = NULL;
+  size_t length = 0;
+  int unwritten = gvRenderData(gvc, graph, "xdot", &drawing, &length) != 0;
+  int tails = !unwritten && drawing != NULL &&
+              strstr(drawing, "_tdraw_=") != NULL;
+  if (drawing != NULL) {
+    gvFreeRenderData(drawing);
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (unwritten || !tails) {
+    fprintf(stderr, "xdot, a tail not counted: unwritten %d, tails %d\n",
+            unwritten, tails);
+    return 1;
+  }
+  return 0;
+}
+
 /* With concentrate, the virtual edges merged away are kept in a record and
  * freed with the layout. A packed graph is laid out a component at a time,
  * and here clusters share nodes, so that components share edges: the second
@@ -1641,6 +1680,7 @@ int main(void) {
       a_rank_regrown_under_a_cluster(gvc) != 0 ||
       a_stub_that_misses_its_cluster(gvc) != 0 ||
       fdp_a_node_named_as_a_cluster(gvc) != 0 ||
+      xdot_with_a_tail_not_counted(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||
