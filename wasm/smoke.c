@@ -970,6 +970,41 @@ static int ortho_round_a_circle(GVC_t *gvc) {
   return 0;
 }
 
+/* Of nodes that overlap, ortho's partition can return rectangles that are no
+ * partition, and the maze made of them has a side with a cell on one hand
+ * only: ortho stopped on its assertion of that. There is no maze to route
+ * in, which neato answers by drawing every edge straight. */
+static int ortho_given_no_whole_maze(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph O { splines=ortho; sep=0; node [shape=box, fixedsize=true,"
+      " width=0.75, height=0.5]; n3 [pos=\"0.36111,1.2639!\"];"
+      " n0 [pos=\"0.48611,0!\"]; n1 [pos=\"0.34722,0.25!\"];"
+      " n2 [pos=\"2.0556,0.25!\"]; n1 -> n3; n3 -> n1; n1 -> n2; }");
+  if (graph == NULL) {
+    fputs("ortho, no whole maze: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "neato");
+  int failed = agreseterrors() != 0;
+  int drawn = 0;
+  for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+    for (Agedge_t *e = agfstout(graph, n); e != NULL; e = agnxtout(graph, e)) {
+      if (ED_spl(e) != NULL && ED_spl(e)->size != 0) {
+        drawn++;
+      }
+    }
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (failed || drawn != 3) {
+    fprintf(stderr, "ortho, no whole maze: error %d, %d of 3 edges drawn\n",
+            failed, drawn);
+    return 1;
+  }
+  return 0;
+}
+
 /* A labelled edge has every rank of its graph doubled. With pack, dot ranked
  * the components singly and positioned and routed them as if doubly, and a
  * flat edge in rank 1 had the rank before the first read for it. The read
@@ -1263,6 +1298,7 @@ int main(void) {
       ortho_cells_forgotten(gvc) != 0 ||
       ortho_given_no_node(gvc) != 0 ||
       ortho_round_a_circle(gvc) != 0 ||
+      ortho_given_no_whole_maze(gvc) != 0 ||
       packed_label_ranks(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||

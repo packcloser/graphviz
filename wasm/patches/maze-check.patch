@@ -1,0 +1,45 @@
+--- lib/ortho/maze.c
++++ lib/ortho/maze.c
+@@ -312,18 +312,16 @@
+   return n->np;
+ }
+ 
+-static void chkSgraph(sgraph *g) {
++/* packcloser: false for a maze with a side that has no cell on one hand */
++static bool chkSgraph(sgraph *g) {
+   snode *np;
+ 
+   for (size_t i = 0; i < g->nnodes; i++) {
+     np = g->nodes + i;
+-    if (!np->cells[0])
+-      fprintf(stderr, "failed at node %" PRISIZE_T "[0]\n", i);
+-    assert(np->cells[0]);
+-    if (!np->cells[1])
+-      fprintf(stderr, "failed at node %" PRISIZE_T "[1]\n", i);
+-    assert(np->cells[1]);
++    if (!np->cells[0] || !np->cells[1])
++      return false;
+   }
++  return true;
+ }
+ 
+ /**
+@@ -446,7 +444,6 @@
+   dtclose(hdict);
+   free(ditems);
+ 
+-  chkSgraph(g);
+   /* save core graph state */
+   gsave(g);
+   return g;
+@@ -536,6 +533,10 @@
+   LIST_FREE(&rects);
+ 
+   mp->sg = mkMazeGraph(mp, BB);
++  if (!chkSgraph(mp->sg)) {
++    freeMaze(mp);
++    return NULL;
++  }
+   return mp;
+ }
+ 
