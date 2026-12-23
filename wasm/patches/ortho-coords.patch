@@ -1,0 +1,55 @@
+--- lib/ortho/maze.c
++++ lib/ortho/maze.c
+@@ -452,6 +452,32 @@
+   return g;
+ }
+ 
++static int coord_cmp(const void *a, const void *b) {
++  const double x = **(double *const *)a;
++  const double y = **(double *const *)b;
++  return (x > y) - (x < y);
++}
++
++/* packcloser: one value for coordinates the partition takes for equal. The
++ * tests are the partition's own: fp_equal, and greater_than and its like
++ * (trap.h, trapezoid.c), which add C_EPS to one side before they compare and
++ * can round a difference just over C_EPS away. */
++static void snap_coords(double **at, size_t n) {
++  /* a NaN has no place in an order, and no neighbour: fdp leaves a node at
++   * one when two are pinned at one point, and the sides are left as they are */
++  for (size_t i = 0; i < n; i++) {
++    if (isnan(*at[i]))
++      return;
++  }
++  qsort(at, n, sizeof(at[0]), coord_cmp);
++  for (size_t i = 1; i < n; i++) {
++    const double lo = *at[i - 1];
++    const double hi = *at[i];
++    if (hi - lo <= C_EPS || !(hi > lo + C_EPS) || !(lo < hi - C_EPS))
++      *at[i] = lo;
++  }
++}
++
+ /// creates @ref maze and fills @ref maze::gcells and @ref maze::cells. A
+ /// subroutine of @ref orthoEdges.
+ 
+@@ -475,6 +501,19 @@
+     cp++;
+   }
+ 
++  double **const at = gv_calloc(2 * mp->ngcells, sizeof(double *));
++  for (size_t i = 0; i < mp->ngcells; i++) {
++    at[2 * i] = &mp->gcells[i].bb.LL.x;
++    at[2 * i + 1] = &mp->gcells[i].bb.UR.x;
++  }
++  snap_coords(at, 2 * mp->ngcells);
++  for (size_t i = 0; i < mp->ngcells; i++) {
++    at[2 * i] = &mp->gcells[i].bb.LL.y;
++    at[2 * i + 1] = &mp->gcells[i].bb.UR.y;
++  }
++  snap_coords(at, 2 * mp->ngcells);
++  free(at);
++
+   BB.LL.x -= MARGIN;
+   BB.LL.y -= MARGIN;
+   BB.UR.x += MARGIN;

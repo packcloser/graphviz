@@ -13,7 +13,8 @@
 # to lay out a cluster a rank set left with a node below its ranks and, with
 # newrank, a cluster whose nodes are all another's, to draw every edge of a
 # graph whose ordering ran against the order its nodes ended in, to lay out
-# with splines=ortho components that share a node and one with no node,
+# with splines=ortho components that share a node and one with no node, and
+# under twopi and circo graphs whose nodes' sides are a rounding apart,
 # to rank a packed graph with a labelled edge as it is ranked without pack,
 # to free a packed layout that failed, and one that failed after concentrate
 # merged edges two components share, to get one drawing from fdp for one graph

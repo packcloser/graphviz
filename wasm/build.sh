@@ -543,6 +543,23 @@ edit "${gv}/lib/dotgen/dotsplines.c" \
   '^      const int rc = orthoEdges(g, false); if (rc != 0) agerrorf("ortho: no maze could be made for %s, and its edges have no route\\n", agnameof(g));$' \
   "dot's call of orthoEdges with useLbls false"
 
+# ortho cuts the room round the nodes into rectangles (partition,
+# lib/ortho/partition.c), which takes two coordinates for one when they are
+# within C_EPS of each other, or when adding C_EPS to the lower rounds up to
+# the higher, and builds its maze of them (mkMaze, lib/ortho/maze.c) by
+# matching their sides exactly. twopi and circo set nodes round circles, and
+# the sides of two nodes' boxes are then often a rounding apart: the
+# rectangles came back overlapping or apart by that much, the maze's cells
+# did not fit together, and ortho stopped on an assertion (chanSearch), read
+# through a null (convertSPtoRoute), or routed an edge between points on
+# neither of its nodes. The patch has mkMaze give the sides of its nodes'
+# boxes that the partition would take for one a single value before the
+# partition sees them, by the partition's own tests. A graph with no two
+# sides that close is routed as it was, and so is one with a side that is no
+# number, which fdp makes of two nodes pinned at one point.
+apply ortho-coords.patch "${gv}/lib/ortho/maze.c" 8701cadf6508007701a6be022996d787064ac1623e81c6fca85182cb2405902e \
+  'packcloser: one value for coordinates the partition takes for equal'
+
 # A graph with a labelled edge is ranked with every edge twice as long and
 # half the rank separation, so that a label has a rank of its own between
 # its edge's ends; dot_rank does it for a graph whose own flag says it has
