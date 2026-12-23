@@ -5,6 +5,19 @@ Builds of [Graphviz](https://gitlab.com/graphviz/graphviz), from its release tar
 
 - Built from: the `graphviz` and `expat` entries of `pins.yaml`, each tarball verified by
   sha256, expat's by its signature as well.
+- Reviewed through: 16.1.3, upstream's latest release, on 2026-12-23. `wasm/build.sh` applies
+  every change below to 16.1.3's sources, and each finds the code it was written for.
+  Upstream's head that day,
+  [`7cc6da84`](https://gitlab.com/graphviz/graphviz/-/commit/7cc6da843473), is 197 commits
+  past 16.1.3 and unreleased, as 17.0.0. Its changelog names faults that are changed here
+  too, among them neato's stress majorization writing past its arrays
+  ([#2888](https://gitlab.com/graphviz/graphviz/-/issues/2888)), `concentrate` with ports
+  between two neighbours in a rank
+  ([#2901](https://gitlab.com/graphviz/graphviz/-/issues/2901)), a labelled edge in a rank
+  behind one going the other way
+  ([#2368](https://gitlab.com/graphviz/graphviz/-/issues/2368)) and edges that share an end
+  ([#352](https://gitlab.com/graphviz/graphviz/-/issues/352)). None of it is taken before
+  its release: the bump to 17 reads each change below against upstream's own.
 - `dot`, the native program, is upstream's sources unchanged.
 - The wasm library is upstream's sources with the changes below, each applied by
   `wasm/build.sh` to the unpacked tree and each stopping the build when the code it changes is
