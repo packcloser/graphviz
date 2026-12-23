@@ -560,6 +560,20 @@ edit "${gv}/lib/dotgen/dotsplines.c" \
 apply ortho-coords.patch "${gv}/lib/ortho/maze.c" 8701cadf6508007701a6be022996d787064ac1623e81c6fca85182cb2405902e \
   'packcloser: one value for coordinates the partition takes for equal'
 
+# mkMazeGraph ends by checking that each side in its maze has a cell on both
+# hands (chkSgraph), with an assertion. Nodes that overlap, which neato is
+# given by pinned positions and dot makes of a node in two clusters, can
+# leave the partition returning rectangles that are no partition, and a
+# side with one cell: the library stopped there. Which rectangles come back
+# depends on the order the partition takes the nodes' sides in, drawn from
+# the C library's generator, so the same graph has `dot` say the partition
+# failed and draw straight edges. The patch has chkSgraph say whether the
+# maze is whole, and mkMaze free a maze that is not and return none, which
+# is the failure its callers know: dot reports the error, and the neato
+# engines draw the edges straight.
+apply maze-check.patch "${gv}/lib/ortho/maze.c" daa149bc54b8fbb05bbe8ce7d2753d0cb1aa726cf21a243ed380bc902aeed87d \
+  'packcloser: false for a maze with a side that has no cell on one hand'
+
 # A graph with a labelled edge is ranked with every edge twice as long and
 # half the rank separation, so that a label has a rank of its own between
 # its edge's ends; dot_rank does it for a graph whose own flag says it has

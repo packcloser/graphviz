@@ -14,7 +14,8 @@
 # newrank, a cluster whose nodes are all another's, to draw every edge of a
 # graph whose ordering ran against the order its nodes ended in, to lay out
 # with splines=ortho components that share a node and one with no node, and
-# under twopi and circo graphs whose nodes' sides are a rounding apart,
+# under twopi and circo graphs whose nodes' sides are a rounding apart, and
+# under neato nodes that overlap and leave ortho no whole maze,
 # to rank a packed graph with a labelled edge as it is ranked without pack,
 # to free a packed layout that failed, and one that failed after concentrate
 # merged edges two components share, to get one drawing from fdp for one graph
