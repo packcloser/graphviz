@@ -707,6 +707,20 @@ edit "${gv}/lib/dotgen/position.c" \
 apply connect-rank.patch "${gv}/lib/dotgen/position.c" 79244de75ab4ee99c8f778f469608c2bdfcfc291d391c58f63006ce9e506a5fe \
   'packcloser: the nearest rank that has a node, the one after first'
 
+# dot_position sets the nodes from left to right by a ranking of
+# constraints, and when network simplex finds them in more than one piece it
+# has connectGraph tie the ranks together, ranks again and asserts that this
+# time it held. It did not for components that newrank ranked with edges
+# still marked by the component before (see dot_rank's edit below): the
+# assertion, and without it nodes set in places no ranking gave. No graph is
+# known to come here since that edit; one that did would have dot_position
+# say so and give the layout up, as it does for constraints that go round in
+# a circle.
+edit "${gv}/lib/dotgen/position.c" \
+  's/^    assert(rank_result == 0);$/    if (rank_result != 0) { agerrorf("the constraints on where the nodes of %s stand are in pieces that could not be joined\\n", agnameof(g)); remove_aux_edges(g); return 2; }/' \
+  '^    if (rank_result != 0) { agerrorf("the constraints on where the nodes of %s stand are in pieces that could not be joined\\n", agnameof(g)); remove_aux_edges(g); return 2; }$' \
+  "dot_position's second ranking of the nodes from left to right"
+
 # newrank (lib/dotgen/rank.c) asks dot_lca for the cluster two nodes share,
 # which walks up from each node's cluster by GD_parent. The graph being
 # laid out is the top of that walk when it is the root; a component of a
@@ -729,6 +743,22 @@ edit "${gv}/lib/dotgen/rank.c" \
   's/^  if (mapbool(agget(g, "newrank"))) {$/  if (agfstnode(g) != NULL \&\& mapbool(agget(g, "newrank"))) {/' \
   '^  if (agfstnode(g) != NULL && mapbool(agget(g, "newrank"))) {$' \
   "dot_rank's choice of a ranking"
+
+# A graph that sets pack is laid out a component at a time, and clusters
+# that share nodes make components that share edges. dot keeps in an edge
+# the one standing in for it (ED_to_virt), and an edge that has one counts
+# as dealt with. Its older ranking ends by clearing that for every edge
+# (cleanup1); newrank does not, so a component ranked by it met edges still
+# marked by the component before. class2 then took such an edge for its own
+# stand-in and dot walked that circle without end (getmainedge), read
+# through a null (make_flat_bottom_edges), or was left with constraints in
+# pieces (dot_position, above). The edit has newrank start, as the older
+# ranking ends, with no edge of its graph marked. A graph laid out whole has
+# none marked there, and is laid out as it was.
+edit "${gv}/lib/dotgen/rank.c" \
+  's/^  if (agfstnode(g) != NULL \&\& mapbool(agget(g, "newrank"))) {$/& for (node_t *n = agfstnode(g); n; n = agnxtnode(g, n)) for (edge_t *e = agfstout(g, n); e; e = agnxtout(g, e)) ED_to_virt(e) = NULL;/' \
+  '^  if (agfstnode(g) != NULL && mapbool(agget(g, "newrank"))) { for (node_t \*n = agfstnode(g); n; n = agnxtnode(g, n)) for (edge_t \*e = agfstout(g, n); e; e = agnxtout(g, e)) ED_to_virt(e) = NULL;$' \
+  "dot_rank's start of newrank's ranking"
 
 # newrank's ranking (dot2_rank, same file) keeps three things in a node
 # while it works: the set the node is ranked with, the node of the
