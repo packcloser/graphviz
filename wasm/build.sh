@@ -705,6 +705,23 @@ apply curved-each-edge.patch "${gv}/lib/dotgen/dotsplines.c" a4237305fbc6aedb47d
 apply curved-as-given.patch "${gv}/lib/dotgen/dotsplines.c" c96a0d32eb5f6cc555389dac263f5a103cf9cf6cf076da15b806fd44d3dab4ba \
   'packcloser: makeStraightEdges gives each edge its points from its'
 
+# position widens a node with self loops to make room for them and keeps
+# its width aside; dot_splines_ puts the width back as it gathers the edges.
+# With splines=curved it had put it back once already (resetRW), so the
+# second time widened the node again: its edges were clipped at the widened
+# outline, short of the node. And the loops themselves went to
+# makeStraightEdges with the other edges, which drew each as one point. The
+# edits leave the width to the gathering, and send a group of loops to
+# makeSelfEdge as for every other kind of spline.
+edit "${gv}/lib/dotgen/dotsplines.c" \
+  '/^  if (et == EDGETYPE_CURVED) {$/{n;s/^    resetRW(g);$/    \/* packcloser: no resetRW, the widths are put back as the edges are gathered *\//;}' \
+  '^    resetRW(g);$' \
+  "dot_splines_' reset of the widths for curved edges"
+edit "${gv}/lib/dotgen/dotsplines.c" \
+  's/^    if (et == EDGETYPE_CURVED) {$/    if (et == EDGETYPE_CURVED \&\& agtail(e0) != aghead(e0)) {/' \
+  '^    if (et == EDGETYPE_CURVED && agtail(e0) != aghead(e0)) {$' \
+  "dot_splines_' choice of the curved edges"
+
 # ortho cuts the room round the nodes into rectangles (partition,
 # lib/ortho/partition.c), which takes two coordinates for one when they are
 # within C_EPS of each other, or when adding C_EPS to the lower rounds up to

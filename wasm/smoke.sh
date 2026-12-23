@@ -30,7 +30,8 @@
 # to get a layout from fdp for an edge from a node to the cluster it is in,
 # to write as xdot a graph with an arrow drawn that was not counted,
 # to draw curved two edges of which one stands behind the other, each from
-# its tail to its head,
+# its tail to its head, and a self loop as a loop with the node's other
+# edge reaching the node,
 # to free a packed layout that failed, and one that failed after concentrate
 # merged edges two components share, to get one drawing from fdp for one graph
 # wherever the allocator puts it and one from sfdp and from neato's mode=hier
