@@ -1108,6 +1108,46 @@ static int newrank_components_sharing_edges(GVC_t *gvc) {
   return 0;
 }
 
+/* Two edges that share a head by samehead and come from opposite sides: the
+ * average of their directions is no direction, and dot divided by its
+ * length. Every point of every edge must be a number. */
+static int a_shared_end_from_opposite_sides(GVC_t *gvc) {
+  Agraph_t *graph = agmemread("digraph { a -> b [samehead=h];"
+                              " c -> b [samehead=h]; b -> c [style=invis] }");
+  if (graph == NULL) {
+    fputs("a shared end: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  int failed = agreseterrors() != 0;
+  int astray = 0;
+  for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+    for (Agedge_t *e = agfstout(graph, n); e != NULL; e = agnxtout(graph, e)) {
+      if (ED_spl(e) == NULL) {
+        astray++;
+        continue;
+      }
+      for (size_t i = 0; i < ED_spl(e)->size; i++) {
+        const bezier bz = ED_spl(e)->list[i];
+        for (size_t k = 0; k < bz.size; k++) {
+          if (!isfinite(bz.list[k].x) || !isfinite(bz.list[k].y)) {
+            astray++;
+          }
+        }
+      }
+    }
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (failed || astray != 0) {
+    fprintf(stderr, "a shared end: error %d, %d edges or points with no place\n",
+            failed, astray);
+    return 1;
+  }
+  return 0;
+}
+
 /* A labelled edge has every rank of its graph doubled. With pack, dot ranked
  * the components singly and positioned and routed them as if doubly, and a
  * flat edge in rank 1 had the rank before the first read for it. The read
@@ -1462,6 +1502,7 @@ int main(void) {
   if (a_rank_too_full(gvc) != 0 || a_rank_with_no_room(gvc) != 0 ||
       constraints_in_a_circle(gvc) != 0 ||
       newrank_components_sharing_edges(gvc) != 0 ||
+      a_shared_end_from_opposite_sides(gvc) != 0 ||
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||

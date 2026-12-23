@@ -318,6 +318,26 @@ edit "${fdp_layout}" 's/^  if (n < other) {$/  if (ND_id(n) < ND_id(other)) {/' 
 apply fdp-clusters-nest.patch "${fdp_layout}" 756c43102e2017da2b43c04f89a861e50ba44b19e63c7c156f369cb41c91998c \
   'packcloser: false, with the error said, for a node in two clusters, neither'
 
+# Edges that share an end by samehead or sametail meet the node at one
+# point, which sameport (lib/dotgen/sameport.c) sets where the average of
+# their directions leaves the node. It makes each direction a unit vector by
+# dividing by its length, and the sum one the same way: an edge from a node
+# at the same place has no length, and edges from opposite sides sum to
+# nothing. Either division by nought put a NaN in the point, in every edge
+# that shares it, and in what was drawn, and dot stopped on an assertion
+# further on: miter_shape's about an arrowhead's angle, or xlhdxload's that
+# an xlabel's place fits an int. The edits leave a
+# direction with no length out of the sum, and edges whose directions sum to
+# nothing with the ends they had.
+edit "${gv}/lib/dotgen/sameport.c" \
+  's/^	r = hypot(x1, y1);$/& if (r == 0) continue;/' \
+  '^	r = hypot(x1, y1); if (r == 0) continue;$' \
+  "sameport's length of an edge's direction"
+edit "${gv}/lib/dotgen/sameport.c" \
+  's/^    r = hypot(x, y);$/& if (r == 0) return;/' \
+  '^    r = hypot(x, y); if (r == 0) return;$' \
+  "sameport's length of the summed directions"
+
 # dot's clean-up frees the label of a graph that is not a root and leaves the
 # pointer; graph_cleanup, which gvFreeLayout runs next, frees what the pointer
 # says. That is a subgraph laid out by itself with a label of its own: freed
