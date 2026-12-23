@@ -1097,8 +1097,7 @@ edit "${gv}/lib/common/shapes.c" \
 # plainest included. Only the layout of the two nodes alone cannot take a
 # record, and all the edges between the two go through it when one of them
 # has a port. The return is moved down to it, below the branch that draws
-# the edges when none has a port: one edge with a port, or with an end
-# samehead or sametail set, still has every edge between the two refused.
+# the edges when none has a port; record-ends.patch, below, takes it out.
 # Applied to dotsplines.c as every fix above left it.
 apply record-neighbours.patch "${gv}/lib/dotgen/dotsplines.c" 8c2432dd5118711448b3a2187cac960fea9074fddf5430c750e99c5d978bbab1 \
   'packcloser: only the layout of the two nodes, below, cannot take a'
@@ -1172,6 +1171,16 @@ apply own-end-beside-shared.patch "${gv}/lib/dotgen/dotsplines.c" 0c235a2d3e41d0
 edit "${gv}/lib/dotgen/dotsplines.c" \
   's/^  N_fixed = agfindnodeattr(auxg, "fixed");$/  N_fixed = agfindnodeattr(auxg, "fixedsize");/' \
   '^  N_fixed = agfindnodeattr(auxg, "fixedsize");$' setState
+
+# The layout make_flat_adj_edges makes of two neighbours in a rank turns the
+# two a quarter, and a record cannot be copied into it: its fields would be
+# laid out again the other way. So one edge with a port between two record
+# neighbours had every edge between them refused. A record is copied as a
+# box of the record's size, and each end at a record is worked out in the
+# graph itself, from the port the edge names, then given to the copy turned,
+# with the box of its field, as the end sameport makes is. The refusal goes.
+apply record-ends.patch "${gv}/lib/dotgen/dotsplines.c" 33d82ad5699b4aa8afffa5826b367e0f0ba4d5a7ce96e0f0d41019caa64b058b \
+  'packcloser: an end an edge of the graph has at a record, given to the'
 
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
