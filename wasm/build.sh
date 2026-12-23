@@ -570,6 +570,20 @@ edit "${gv}/lib/dotgen/dotsplines.c" \
   '^  ln = agtail(f); if (!(ND_node_type(ln) == VIRTUAL && ND_label(ln) == ED_label(e))) { const rank_t \*const over = ' \
   "make_flat_labeled_edge's taking of the label's node"
 
+# checkFlatAdjacent (lib/dotgen/flat.c) marks an edge whose ends stand side
+# by side in a rank (ED_adjacent), and takes the mark off none. A graph that
+# sets pack is laid out a component at a time, and clusters that share nodes
+# make components that share edges: an edge marked in one component was
+# still marked in the next, where its ends stood apart. An unlabelled one
+# was drawn straight through the nodes between its ends. For a labelled one
+# in the first rank, flat_edges made no rank over the first for its label,
+# and flat_node read the rank before the first. The edit has
+# checkFlatAdjacent start from no mark.
+edit "${gv}/lib/dotgen/flat.c" \
+  's/^  if (ND_order(tn) < ND_order(hn)) {$/  ED_adjacent(e) = 0; &/' \
+  '^  ED_adjacent(e) = 0;   if (ND_order(tn) < ND_order(hn)) {$' \
+  "checkFlatAdjacent's start"
+
 # ortho cuts the room round the nodes into rectangles (partition,
 # lib/ortho/partition.c), which takes two coordinates for one when they are
 # within C_EPS of each other, or when adding C_EPS to the lower rounds up to
