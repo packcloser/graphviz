@@ -1057,6 +1057,57 @@ static int fdp_clusters_that_do_not_nest(GVC_t *gvc) {
   return 0;
 }
 
+/* A graph that sets pack is laid out a component at a time, and clusters
+ * that share nodes make components that share edges. newrank left each edge
+ * marked as the component before had dealt with it: dot stopped on an
+ * assertion about its constraints on the first graph, and on the second took
+ * an edge for its own stand-in and did not end. Each must be laid out with
+ * every edge drawn. That a node is in two clusters is an error dot reports
+ * and goes on from. */
+static int newrank_components_sharing_edges(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph G395 { pack=8; newrank=true; splines=false; subgraph"
+      " cluster_0 { subgraph cluster_1 { n2 -> n7; } } subgraph cluster_2"
+      " { n6; n5; n7 -> n2 [minlen=2]; subgraph cluster_3 { n7 -> n6;"
+      " subgraph cluster_4 { n4 -> n5 [label=\"L\", dir=both,"
+      " headport=w]; n7 -> n7; n6 -> n6 [minlen=0, dir=both]; } } }"
+      " n2 -> n7; n3 -> n6; n7 -> n7; }",
+      "digraph G2674 { pack=8; ordering=out; newrank=true; splines=line;"
+      " subgraph cluster_0 { n3; n0; n1 -> n1; } subgraph cluster_1 { n2;"
+      " { rank=same; n1; n0; } } subgraph cluster_2 { n1 -> n3"
+      " [minlen=0]; } { rank=same; n4; n3; } n1 -> n2 [constraint=false];"
+      " n1 -> n1 [tailport=s]; n0 -> n1 [xlabel=\"X\"]; n2 -> n3; n4 -> n2"
+      " [minlen=0]; n4 -> n3; n1 -> n4; n4 -> n0; n0 -> n4; n3 -> n1"
+      " [minlen=0, sametail=t1]; n2 -> n4; }",
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    Agraph_t *graph = agmemread(graphs[k]);
+    if (graph == NULL) {
+      fprintf(stderr, "newrank, shared edges, graph %zu: no graph read\n", k);
+      return 1;
+    }
+    gvLayout(gvc, graph, "dot");
+    agreseterrors();
+    int bare = 0;
+    for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+      for (Agedge_t *e = agfstout(graph, n); e != NULL;
+           e = agnxtout(graph, e)) {
+        if (ED_spl(e) == NULL) {
+          bare++;
+        }
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (bare != 0) {
+      fprintf(stderr, "newrank, shared edges, graph %zu: %d edges not drawn\n",
+              k, bare);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* A labelled edge has every rank of its graph doubled. With pack, dot ranked
  * the components singly and positioned and routed them as if doubly, and a
  * flat edge in rank 1 had the rank before the first read for it. The read
@@ -1410,6 +1461,7 @@ int main(void) {
   }
   if (a_rank_too_full(gvc) != 0 || a_rank_with_no_room(gvc) != 0 ||
       constraints_in_a_circle(gvc) != 0 ||
+      newrank_components_sharing_edges(gvc) != 0 ||
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||
