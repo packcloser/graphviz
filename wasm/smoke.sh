@@ -42,6 +42,8 @@
 # beside its label, whatever the rankdir,
 # to write an edge with a port between two neighbours in a rank from its
 # tail to its head, with each end's label at that end, whatever the rankdir,
+# to route each edge that shares an end at a record node when that end is
+# over none of the record's fields,
 # to draw every edge of three between two nodes in one rank, one of them in
 # a cluster,
 # to free a layout given up under ordering without going through an edge
