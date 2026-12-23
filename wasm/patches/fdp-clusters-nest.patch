@@ -1,0 +1,40 @@
+--- lib/fdpgen/layout.c
++++ lib/fdpgen/layout.c
+@@ -985,10 +985,37 @@
+   fdp_init_node_edge(g);
+ }
+ 
++/* packcloser: false, with the error said, for a node in two clusters, neither
++ * inside the other */
++static bool clusters_nest(graph_t *g) {
++  for (node_t *n = agfstnode(g); n; n = agnxtnode(g, n)) {
++    graph_t *in = NULL;
++    for (int i = 1; i <= GD_n_cluster(g); i++) {
++      graph_t *const subg = GD_clust(g)[i];
++      if (agsubnode(subg, n, 0) == NULL)
++        continue;
++      if (in != NULL) {
++        agerrorf("node \"%s\" is contained in two non-comparable clusters "
++                 "\"%s\" and \"%s\"\n",
++                 agnameof(n), agnameof(subg), agnameof(in));
++        return false;
++      }
++      in = subg;
++    }
++  }
++  for (int i = 1; i <= GD_n_cluster(g); i++) {
++    if (!clusters_nest(GD_clust(g)[i]))
++      return false;
++  }
++  return true;
++}
++
+ static int fdpLayout(graph_t *g) {
+   layout_info info;
+ 
+   init_info(g, &info);
++  if (!clusters_nest(g))
++    return -1;
+   int r = layout(g, &info, &(size_t){0});
+   if (r != 0) {
+     return r;

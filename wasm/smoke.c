@@ -1005,6 +1005,58 @@ static int ortho_given_no_whole_maze(GVC_t *gvc) {
   return 0;
 }
 
+/* fdp gives a layout up for a node in two clusters, neither inside the
+ * other, but found the node only part of the way through, with clusters
+ * laid out and freed that the node still pointed into: it read a freed node,
+ * read through a null, or stopped on an assertion. Each graph must end in
+ * the error and nothing else, with every freed block kept and overwritten. */
+static int fdp_clusters_that_do_not_nest(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph G112 { ordering=in; concentrate=true; subgraph"
+      " cluster_0 { n6 -> n4 [minlen=2]; n1 -> n6 [label=\"L\","
+      " tailport=s, minlen=2]; n6 -> n1 [label=\"L\", minlen=2];"
+      " subgraph cluster_1 { n5 -> n7; n7; n7 -> n6; { rank=same; n0;"
+      " n2; } } } subgraph cluster_2 { n4 -> n4 [label=\"L\"]; n1; } n0"
+      " -> n6; n6 -> n1; n7 -> n0 [label=\"L\"]; }",
+      "digraph G1150 { subgraph cluster_0 { n4 -> n1; } subgraph"
+      " cluster_1 { n3 -> n5; subgraph cluster_2 { n4 -> n2"
+      " [sametail=t1]; subgraph cluster_3 { n4 -> n4 [minlen=0]; } } }"
+      " n4 -> n2 [label=\"L\", sametail=t1]; n1 -> n1 [minlen=2]; n4 ->"
+      " n4; n5 -> n2; n5 -> n3; n2 -> n3; n1 -> n5; n5 -> n4; n2 ->"
+      " n5; }",
+      "digraph G1212 { subgraph cluster_0 { } subgraph cluster_1 { n5"
+      " -> n3 [dir=both]; n5; n5 -> n0 [xlabel=\"X\", tailport=s];"
+      " subgraph cluster_2 { } { rank=same; n0; n5; } } subgraph"
+      " cluster_3 { n1; subgraph cluster_4 { n0 -> n1 [label=\"L\","
+      " headport=w]; subgraph cluster_5 { n5; n3 -> n1 [tailport=s];"
+      " n3; } } } n2 [ordering=in]; n2 -> n6 [xlabel=\"X\"]; n1 -> n8"
+      " [constraint=false, xlabel=\"X\"]; n3 -> n8; n0 -> n7; n2 -> n2"
+      " [minlen=0]; n5 -> n7; n6 -> n5 [minlen=0, weight=5]; n8 -> n8"
+      " [xlabel=\"X\"]; n2 -> n1; n3 -> n0; }",
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    Agraph_t *graph = agmemread(graphs[k]);
+    if (graph == NULL) {
+      fprintf(stderr, "fdp, clusters that do not nest, graph %zu: no graph"
+                      " read\n", k);
+      return 1;
+    }
+    agreseterrors();
+    freed_is_kept = 1;
+    gvLayout(gvc, graph, "fdp");
+    freed_is_kept = 0;
+    int failed = agreseterrors() != 0;
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (!failed) {
+      fprintf(stderr, "fdp, clusters that do not nest, graph %zu: fdp"
+                      " reported no error\n", k);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* A labelled edge has every rank of its graph doubled. With pack, dot ranked
  * the components singly and positioned and routed them as if doubly, and a
  * flat edge in rank 1 had the rank before the first read for it. The read
@@ -1299,6 +1351,7 @@ int main(void) {
       ortho_given_no_node(gvc) != 0 ||
       ortho_round_a_circle(gvc) != 0 ||
       ortho_given_no_whole_maze(gvc) != 0 ||
+      fdp_clusters_that_do_not_nest(gvc) != 0 ||
       packed_label_ranks(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||

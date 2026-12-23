@@ -305,6 +305,19 @@ edit "${fdp_layout}" 's/^  if (n < other) {$/  if (ND_id(n) < ND_id(other)) {/' 
   exit 1
 }
 
+# fdp lays a cluster out as one node of the graph round it, and keeps for
+# each node the one standing for it in the graph being laid out (DNODE). It
+# gives a layout up when a node is in two clusters, neither inside the
+# other, but found that only on reaching the node's second cluster, with
+# the first laid out and its graph freed: the node, and the ports of edges
+# to it, still pointed into the freed graph, and fdp read a freed node
+# (deriveGraph), read through a null (agedge, under deriveGraph), or stopped
+# on an assertion (findCComp) before it got there. The patch has fdpLayout
+# look for such a node before anything is laid out, and give the layout up
+# with the same error.
+apply fdp-clusters-nest.patch "${fdp_layout}" 756c43102e2017da2b43c04f89a861e50ba44b19e63c7c156f369cb41c91998c \
+  'packcloser: false, with the error said, for a node in two clusters, neither'
+
 # dot's clean-up frees the label of a graph that is not a root and leaves the
 # pointer; graph_cleanup, which gvFreeLayout runs next, frees what the pointer
 # says. That is a subgraph laid out by itself with a label of its own: freed
