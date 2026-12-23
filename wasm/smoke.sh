@@ -41,6 +41,8 @@
 # to a node already freed,
 # to free a layout given up under newrank with none of dot's nodes left in
 # the graph, and with a subgraph of the caller's kept whatever its name,
+# to lay a graph out under newrank with a subgraph of its own named as
+# dot's and take none of its nodes out,
 # to free a packed layout that failed, and one that failed after concentrate
 # merged edges two components share, to get one drawing from fdp for one graph
 # wherever the allocator puts it and one from sfdp and from neato's mode=hier
