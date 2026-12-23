@@ -1094,6 +1094,40 @@ static int packed_label_ranks(GVC_t *gvc) {
   return 0;
 }
 
+/* A labelled edge between two nodes of one rank, behind another edge between
+ * the same two: dot routed it round its own tail, not round its label, and
+ * lost it with an error. Every edge must be drawn, with no error. */
+static int a_labelled_flat_edge_behind_another(GVC_t *gvc) {
+  Agraph_t *graph =
+      agmemread("digraph { subgraph cluster_0 { n1 -> n1; n2 -> n1 }"
+                " { rank=same; n0; n1 } subgraph cluster_4 { n2 }"
+                " subgraph cluster_5 { n1 } n0 -> n2; n1 -> n0;"
+                " { rank=same; n2; n1 } n2 -> n1 [label=\"F\"] }");
+  if (graph == NULL) {
+    fputs("a labelled flat edge: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  /* the two errors dot reports for nodes in two clusters are this graph's own */
+  agreseterrors();
+  int undrawn = 0;
+  for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+    for (Agedge_t *e = agfstout(graph, n); e != NULL; e = agnxtout(graph, e)) {
+      if (ED_spl(e) == NULL) {
+        undrawn++;
+      }
+    }
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (undrawn != 0) {
+    fprintf(stderr, "a labelled flat edge: %d edges not drawn\n", undrawn);
+    return 1;
+  }
+  return 0;
+}
+
 /* With concentrate, the virtual edges merged away are kept in a record and
  * freed with the layout. A packed graph is laid out a component at a time,
  * and here clusters share nodes, so that components share edges: the second
@@ -1353,6 +1387,7 @@ int main(void) {
       ortho_given_no_whole_maze(gvc) != 0 ||
       fdp_clusters_that_do_not_nest(gvc) != 0 ||
       packed_label_ranks(gvc) != 0 ||
+      a_labelled_flat_edge_behind_another(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||

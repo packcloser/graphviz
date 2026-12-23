@@ -556,6 +556,20 @@ edit "${gv}/lib/dotgen/dotsplines.c" \
   '^      const int rc = orthoEdges(g, false); if (rc != 0) agerrorf("ortho: no maze could be made for %s, and its edges have no route\\n", agnameof(g));$' \
   "dot's call of orthoEdges with useLbls false"
 
+# make_flat_labeled_edge (lib/dotgen/dotsplines.c) routes a labelled edge
+# between two nodes of one rank round the node that stands for its label in
+# the rank above, which it takes from the tail of the last of the edge's
+# stand-ins. flat_node gives the edge that stand-in only when it has none: a
+# labelled edge that stands behind another between the same two nodes has
+# that one, and the node taken was the edge's own tail. The boxes were then
+# built round the tail, routesplines refused them ("illegal values of prev 1
+# and next 1"), and the edge was lost. The edit takes, when the node found is
+# not the label's, the one in the rank above that is.
+edit "${gv}/lib/dotgen/dotsplines.c" \
+  's/^  ln = agtail(f);$/& if (!(ND_node_type(ln) == VIRTUAL \&\& ND_label(ln) == ED_label(e))) { const rank_t *const over = \&GD_rank(dot_root(tn))[ND_rank(tn) - 1]; for (int k = 0; k < over->n; k++) { if (over->v[k] != NULL \&\& ND_node_type(over->v[k]) == VIRTUAL \&\& ND_label(over->v[k]) == ED_label(e)) { ln = over->v[k]; break; } } }/' \
+  '^  ln = agtail(f); if (!(ND_node_type(ln) == VIRTUAL && ND_label(ln) == ED_label(e))) { const rank_t \*const over = ' \
+  "make_flat_labeled_edge's taking of the label's node"
+
 # ortho cuts the room round the nodes into rectangles (partition,
 # lib/ortho/partition.c), which takes two coordinates for one when they are
 # within C_EPS of each other, or when adding C_EPS to the lower rounds up to
