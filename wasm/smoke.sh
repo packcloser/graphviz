@@ -44,6 +44,8 @@
 # tail to its head, with each end's label at that end, whatever the rankdir,
 # to route each edge that shares an end at a record node when that end is
 # over none of the record's fields,
+# to draw the edges between two record nodes that are neighbours in a rank
+# when none of them has a port, whatever the rankdir,
 # to draw every edge of three between two nodes in one rank, one of them in
 # a cluster,
 # to free a layout given up under ordering without going through an edge

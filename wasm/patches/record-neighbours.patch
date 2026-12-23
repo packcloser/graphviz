@@ -1,0 +1,37 @@
+--- lib/dotgen/dotsplines.c
++++ lib/dotgen/dotsplines.c
+@@ -1199,15 +1199,6 @@
+   static atomic_flag warned;
+ 
+   tn = agtail(e0), hn = aghead(e0);
+-  if (shapeOf(tn) == SH_RECORD || shapeOf(hn) == SH_RECORD) {
+-    if (!atomic_flag_test_and_set(&warned)) {
+-      agwarningf("flat edge between adjacent nodes one of which has a record "
+-                 "shape - replace records with HTML-like labels\n");
+-      agerr(AGPREV, "  Edge %s %s %s\n", agnameof(tn),
+-            agisdirected(g) ? "->" : "--", agnameof(hn));
+-    }
+-    return 0;
+-  }
+   unsigned labels = 0;
+   bool ports = false;
+   for (unsigned i = 0; i < cnt; i++) {
+@@ -1230,6 +1221,18 @@
+     return 0;
+   }
+ 
++  /* packcloser: only the layout of the two nodes, below, cannot take a
++   * record; the edges with no port, drawn above, need nothing of the shape */
++  if (shapeOf(tn) == SH_RECORD || shapeOf(hn) == SH_RECORD) {
++    if (!atomic_flag_test_and_set(&warned)) {
++      agwarningf("flat edge between adjacent nodes one of which has a record "
++                 "shape - replace records with HTML-like labels\n");
++      agerr(AGPREV, "  Edge %s %s %s\n", agnameof(tn),
++            agisdirected(g) ? "->" : "--", agnameof(hn));
++    }
++    return 0;
++  }
++
+   attr_state_t attrs = {0};
+   auxg = cloneGraph(g, &attrs);
+   subg = agsubg(auxg, "xxx", 1);

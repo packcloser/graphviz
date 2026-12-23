@@ -1091,6 +1091,18 @@ edit "${gv}/lib/common/shapes.c" \
   '^    return i < info->n_flds ? side : 0;$' \
   "record_path's answer"
 
+# make_flat_adj_edges (lib/dotgen/dotsplines.c) routes the edges between two
+# neighbours in a rank, and returned at its top when either node is a record,
+# with a warning the first time in the process: no such edge was drawn, the
+# plainest included. Only the layout of the two nodes alone cannot take a
+# record, and all the edges between the two go through it when one of them
+# has a port. The return is moved down to it, below the branch that draws
+# the edges when none has a port: one edge with a port, or with an end
+# samehead or sametail set, still has every edge between the two refused.
+# Applied to dotsplines.c as every fix above left it.
+apply record-neighbours.patch "${gv}/lib/dotgen/dotsplines.c" 8c2432dd5118711448b3a2187cac960fea9074fddf5430c750e99c5d978bbab1 \
+  'packcloser: only the layout of the two nodes, below, cannot take a'
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
