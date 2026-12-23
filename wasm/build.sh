@@ -736,6 +736,19 @@ edit "${gv}/lib/dotgen/dotsplines.c" \
 apply flat-label-turned.patch "${gv}/lib/dotgen/dotsplines.c" bdbfe73f281ab0b65fd44232f893b5e4d2c490272bd3ce5db2f47e7b1f471395 \
   'packcloser: the size of an edge.s label as the layout sees it'
 
+# interclexp (lib/dotgen/cluster.c) goes through the edges that leave a
+# cluster. One that runs within a rank beside the edge before it, with the
+# same ends, is marked as standing behind that edge and passed over as "an
+# internal edge", in no list of its node: it is listed when the loop meets it
+# again from its other end. Where the other end is not gone through, a node
+# in no cluster or one dot took out of its cluster for being in another
+# already, the edge was in no list at all, so it was never routed: "lost n0 n3 edge" and no drawing,
+# or a drawing without it. The edit lists the edge where it is marked.
+edit "${gv}/lib/dotgen/cluster.c" \
+  's|^          continue; /\* internal edge \*/$|          { if (ED_to_virt(e) == prev) safe_other_edge(e); continue; } /* internal edge */|' \
+  '^          { if (ED_to_virt(e) == prev) safe_other_edge(e); continue; } /\* internal edge \*/$' \
+  "interclexp's passing over an edge beside the one before"
+
 # ortho cuts the room round the nodes into rectangles (partition,
 # lib/ortho/partition.c), which takes two coordinates for one when they are
 # within C_EPS of each other, or when adding C_EPS to the lower rounds up to

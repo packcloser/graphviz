@@ -1672,6 +1672,56 @@ static int labels_between_neighbours_ordered_turned(GVC_t *gvc) {
   return 0;
 }
 
+/* Three edges between two nodes of one rank, the first in a cluster, and
+ * the other end one the cluster's edges are not gone through from: a node
+ * in no cluster, or one dot took out of its cluster. dot marked the third
+ * edge as standing behind the first and listed it nowhere: it was left out
+ * of the drawing, or reported lost. Every edge must be drawn. */
+static int a_twin_between_clusters_listed(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { newrank=true; subgraph cluster_a { n } { rank=same; n; m }"
+      " n -> m; n -> m [label=\"L\"]; n -> m; r -> n; m -> z; }",
+      "digraph {"
+      " subgraph cluster_0 { subgraph cluster_1 { } }"
+      " subgraph cluster_2 { subgraph cluster_3 { } }"
+      " subgraph cluster_4 { n3; }"
+      " subgraph cluster_5 {"
+      " subgraph cluster_6 { subgraph cluster_7 { n0 -> n3 [minlen=0]; } }"
+      " { rank=same; n2; n1; } }"
+      " { rank=same; n0; n0; }"
+      " n0 -> n3 [xlabel=\"X\", headport=w]; n3 -> n1;"
+      " n3 -> n0 [minlen=0, label=\"L\", tailport=s]; n0 -> n3; }",
+  };
+  for (size_t i = 0; i < sizeof(graphs) / sizeof(graphs[0]); i++) {
+    Agraph_t *graph = agmemread(graphs[i]);
+    if (graph == NULL) {
+      fprintf(stderr, "a twin between clusters, %zu: no graph read\n", i);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    int failed = agreseterrors() != 0;
+    int undrawn = 0;
+    for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+      for (Agedge_t *e = agfstout(graph, n); e != NULL;
+           e = agnxtout(graph, e)) {
+        if (ED_spl(e) == NULL || ED_spl(e)->size == 0) {
+          undrawn++;
+        }
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || undrawn != 0) {
+      fprintf(stderr,
+              "a twin between clusters, %zu: error %d, %d edges not drawn\n",
+              i, failed, undrawn);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* With concentrate, the virtual edges merged away are kept in a record and
  * freed with the layout. A packed graph is laid out a component at a time,
  * and here clusters share nodes, so that components share edges: the second
@@ -1944,6 +1994,7 @@ int main(void) {
       curved_beside_a_self_loop(gvc) != 0 ||
       a_wide_label_between_neighbours_turned(gvc) != 0 ||
       labels_between_neighbours_ordered_turned(gvc) != 0 ||
+      a_twin_between_clusters_listed(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||

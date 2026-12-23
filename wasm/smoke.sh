@@ -35,6 +35,8 @@
 # to route each edge between two neighbours in a rank of a graph laid out
 # left to right, one of them with a wide label, and none through a label
 # when several have one,
+# to draw every edge of three between two nodes in one rank, one of them in
+# a cluster,
 # to free a packed layout that failed, and one that failed after concentrate
 # merged edges two components share, to get one drawing from fdp for one graph
 # wherever the allocator puts it and one from sfdp and from neato's mode=hier
