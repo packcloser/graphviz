@@ -1,0 +1,20 @@
+--- lib/dotgen/dotinit.c
++++ lib/dotgen/dotinit.c
+@@ -130,6 +130,17 @@
+ 	free(e->base.data);
+ 	free(e);
+     }
++    /* packcloser: among a node's edges within its rank are the graph's own
++     * and the ones dot made to stand for an edge turned round (flat_rev),
++     * which nothing else frees: no name in the record, and REVERSED. */
++    for (size_t i = ND_flat_out(n).size - 1; i != SIZE_MAX; i--) {
++	e = ND_flat_out(n).list[i];
++	if (AGDATA(e)->name == NULL && ED_edge_type(e) == REVERSED) {
++	    delete_flat_edge(e);
++	    free(e->base.data);
++	    free(e);
++	}
++    }
+ }
+ 
+ static void free_virtual_node_list(node_t * vn)

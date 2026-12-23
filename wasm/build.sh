@@ -964,6 +964,21 @@ edit "${gv}/lib/cgraph/agstrcanon.h" \
   's/^  return 2 \* strlen(str) + 3;$/  return 4 * strlen(str) + 3;/' \
   '^  return 4 \* strlen(str) + 3;$' agstrcanon_bytes
 
+# For an edge within a rank that runs from right to left, mincross makes an
+# edge of its own the other way (flat_rev, lib/dotgen/mincross.c) and puts it
+# among the edges its tail has within the rank, beside the graph's own.
+# dot_cleanup (lib/dotgen/dotinit.c) frees the edges dot made that run
+# between ranks, and none of those within one: each such edge, and its
+# record, stayed allocated after the layout was freed. The patch frees them
+# with the others, telling them from the graph's own edges by their record,
+# which dot allocates itself and gives no name, and from the edges ordering
+# makes between a node's neighbours, which have no name either, by their
+# kind (REVERSED): those are freed by mincross (cleanup2), and one left
+# listed by a layout given up can end at a node already freed. Applied to
+# dotinit.c as every edit above left it.
+apply flat-rev-freed.patch "${gv}/lib/dotgen/dotinit.c" 4a1013e5c04895a9e2b0d85411e4719a4dc9189cd4a8ed1bcb748d10d127c3bf \
+  'packcloser: among a node.s edges within its rank are the graph.s own'
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
