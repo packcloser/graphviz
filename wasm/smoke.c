@@ -1672,6 +1672,70 @@ static int labels_between_neighbours_ordered_turned(GVC_t *gvc) {
   return 0;
 }
 
+/* splines=line and a labelled edge between two nodes of one rank with a
+ * node between them: the edge bends at its label, and under rankdir=LR and
+ * RL the bend was set by the label's height as written, inside the label.
+ * Under each rankdir the edge may pass no more than 2 points inside its own
+ * label. */
+static int a_line_bends_beside_its_label_turned(GVC_t *gvc) {
+  static const char *const dirs[] = {"TB", "LR", "BT", "RL"};
+  for (size_t at = 0; at < sizeof(dirs) / sizeof(dirs[0]); at++) {
+    char text[256];
+    snprintf(text, sizeof(text),
+             "digraph { rankdir=%s; splines=line; { rank=same; a; m; b }"
+             " a -> m; m -> b;"
+             " a -> b [label=\"a label that is rather long\"] }",
+             dirs[at]);
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL) {
+      fputs("line beside its label: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    int failed = agreseterrors() != 0;
+    int labelled = 0;
+    int inside = 0;
+    for (Agedge_t *e = agfstout(graph, agnode(graph, "a", 0)); e != NULL;
+         e = agnxtout(graph, e)) {
+      if (ED_label(e) == NULL || ED_spl(e) == NULL || ED_spl(e)->size != 1) {
+        continue;
+      }
+      labelled++;
+      const bezier bz = ED_spl(e)->list[0];
+      const pointf pos = ED_label(e)->pos;
+      const double half_x = ED_label(e)->dimen.x / 2 - 2;
+      const double half_y = ED_label(e)->dimen.y / 2 - 2;
+      for (size_t k = 0; k + 3 < bz.size; k += 3) {
+        for (int step = 0; step <= 20; step++) {
+          const double t = step / 20.0, u = 1 - t;
+          const double x = u * u * u * bz.list[k].x +
+                           3 * u * u * t * bz.list[k + 1].x +
+                           3 * u * t * t * bz.list[k + 2].x +
+                           t * t * t * bz.list[k + 3].x;
+          const double y = u * u * u * bz.list[k].y +
+                           3 * u * u * t * bz.list[k + 1].y +
+                           3 * u * t * t * bz.list[k + 2].y +
+                           t * t * t * bz.list[k + 3].y;
+          if (fabs(x - pos.x) < half_x && fabs(y - pos.y) < half_y) {
+            inside = 1;
+          }
+        }
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || labelled != 1 || inside != 0) {
+      fprintf(stderr,
+              "line beside its label: rankdir=%s, error %d, %d labelled, %d"
+              " inside its label\n",
+              dirs[at], failed, labelled, inside);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* Three edges between two nodes of one rank, the first in a cluster, and
  * the other end one the cluster's edges are not gone through from: a node
  * in no cluster, or one dot took out of its cluster. dot marked the third
@@ -2132,6 +2196,7 @@ int main(void) {
       curved_beside_a_self_loop(gvc) != 0 ||
       a_wide_label_between_neighbours_turned(gvc) != 0 ||
       labels_between_neighbours_ordered_turned(gvc) != 0 ||
+      a_line_bends_beside_its_label_turned(gvc) != 0 ||
       a_twin_between_clusters_listed(gvc) != 0 ||
       an_ordered_layout_given_up_freed(gvc) != 0 ||
       newrank_fill_gone_with_a_layout_given_up(gvc) != 0 ||

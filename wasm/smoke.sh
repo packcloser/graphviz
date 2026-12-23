@@ -35,6 +35,8 @@
 # to route each edge between two neighbours in a rank of a graph laid out
 # left to right, one of them with a wide label, and none through a label
 # when several have one,
+# to bend a labelled edge drawn as a line between two nodes of a rank
+# beside its label, whatever the rankdir,
 # to draw every edge of three between two nodes in one rank, one of them in
 # a cluster,
 # to free a layout given up under ordering without going through an edge
