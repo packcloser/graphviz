@@ -651,6 +651,36 @@ edit "${gv}/lib/fdpgen/layout.c" \
   '^  dn = agnode(dg, agnode(dg, name, 0) ? NULL : name, 1);$' \
   "mkDeriveNode's making of a derived node"
 
+# The xdot renderer (plugin/core/gvrender_core_dot.c) declares an edge's
+# _hdraw_, _tdraw_, _ldraw_, _hldraw_ and _tldraw_ only for a graph that
+# attach_attrs_and_arrows found an arrow or a label of that kind in, and
+# xdot_end_edge sets each one an edge has a drawing for. The two do not
+# always agree: with pack, concentrate and splines=ortho an edge had a tail
+# drawn in a graph counted as having none, and agxset was handed a null for
+# the attribute, a crash in a process and a read of low memory under wasm.
+# The edits have xdot_end_edge declare an attribute it finds undeclared, as
+# xdot_end_graph does the graph's _draw_.
+edit "${gv}/plugin/core/gvrender_core_dot.c" \
+  's/^	agxset(e, xd->t_draw, agxbuse(xbufs\[EMIT_TDRAW\]));$/	{ if (!xd->t_draw) xd->t_draw = safe_dcl(agroot(agraphof(aghead(e))), AGEDGE, "_tdraw_", ""); agxset(e, xd->t_draw, agxbuse(xbufs[EMIT_TDRAW])); }/' \
+  '^	{ if (!xd->t_draw) xd->t_draw = safe_dcl(agroot(agraphof(aghead(e))), AGEDGE, "_tdraw_", ""); agxset(e, xd->t_draw, agxbuse(xbufs\[EMIT_TDRAW\])); }$' \
+  "xdot_end_edge's setting of _tdraw_"
+edit "${gv}/plugin/core/gvrender_core_dot.c" \
+  's/^	agxset(e, xd->h_draw, agxbuse(xbufs\[EMIT_HDRAW\]));$/	{ if (!xd->h_draw) xd->h_draw = safe_dcl(agroot(agraphof(aghead(e))), AGEDGE, "_hdraw_", ""); agxset(e, xd->h_draw, agxbuse(xbufs[EMIT_HDRAW])); }/' \
+  '^	{ if (!xd->h_draw) xd->h_draw = safe_dcl(agroot(agraphof(aghead(e))), AGEDGE, "_hdraw_", ""); agxset(e, xd->h_draw, agxbuse(xbufs\[EMIT_HDRAW\])); }$' \
+  "xdot_end_edge's setting of _hdraw_"
+edit "${gv}/plugin/core/gvrender_core_dot.c" \
+  's/^	agxset(e, xd->tl_draw, agxbuse(xbufs\[EMIT_TLABEL\]));$/	{ if (!xd->tl_draw) xd->tl_draw = safe_dcl(agroot(agraphof(aghead(e))), AGEDGE, "_tldraw_", ""); agxset(e, xd->tl_draw, agxbuse(xbufs[EMIT_TLABEL])); }/' \
+  '^	{ if (!xd->tl_draw) xd->tl_draw = safe_dcl(agroot(agraphof(aghead(e))), AGEDGE, "_tldraw_", ""); agxset(e, xd->tl_draw, agxbuse(xbufs\[EMIT_TLABEL\])); }$' \
+  "xdot_end_edge's setting of _tldraw_"
+edit "${gv}/plugin/core/gvrender_core_dot.c" \
+  's/^	agxset(e, xd->hl_draw, agxbuse(xbufs\[EMIT_HLABEL\]));$/	{ if (!xd->hl_draw) xd->hl_draw = safe_dcl(agroot(agraphof(aghead(e))), AGEDGE, "_hldraw_", ""); agxset(e, xd->hl_draw, agxbuse(xbufs[EMIT_HLABEL])); }/' \
+  '^	{ if (!xd->hl_draw) xd->hl_draw = safe_dcl(agroot(agraphof(aghead(e))), AGEDGE, "_hldraw_", ""); agxset(e, xd->hl_draw, agxbuse(xbufs\[EMIT_HLABEL\])); }$' \
+  "xdot_end_edge's setting of _hldraw_"
+edit "${gv}/plugin/core/gvrender_core_dot.c" \
+  's/^	put_escaping_backslashes(&e->base, xd->e_l_draw, agxbuse(xbufs\[EMIT_ELABEL\]));$/	{ if (!xd->e_l_draw) xd->e_l_draw = safe_dcl(agroot(agraphof(aghead(e))), AGEDGE, "_ldraw_", ""); put_escaping_backslashes(\&e->base, xd->e_l_draw, agxbuse(xbufs[EMIT_ELABEL])); }/' \
+  '^	{ if (!xd->e_l_draw) xd->e_l_draw = safe_dcl(agroot(agraphof(aghead(e))), AGEDGE, "_ldraw_", ""); put_escaping_backslashes(&e->base, ' \
+  "xdot_end_edge's setting of _ldraw_"
+
 # ortho cuts the room round the nodes into rectangles (partition,
 # lib/ortho/partition.c), which takes two coordinates for one when they are
 # within C_EPS of each other, or when adding C_EPS to the lower rounds up to
