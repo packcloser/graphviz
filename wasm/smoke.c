@@ -1338,6 +1338,43 @@ static int a_stub_that_misses_its_cluster(GVC_t *gvc) {
   return 0;
 }
 
+/* An edge from a node to the cluster it is in is refused, and the node
+ * written for the cluster's name stays in the graph: fdp gave it the
+ * cluster's own node in the graph it lays out, and numbered that node past
+ * the count of them. In the second graph a node has the name fdp gives the
+ * port of an edge on a cluster, and was given the port's node the same way.
+ * Each layout must end with no error, the one edge drawn. */
+static int fdp_a_node_named_as_a_cluster(GVC_t *gvc) {
+  static const char *const graphs[][2] = {
+      {"digraph { subgraph cluster_a { x } x -> cluster_a }", "x"},
+      {"digraph { subgraph cluster_a { a; \"_port_cluster_a_(0)_(2)_1\" }"
+       " a -> b }",
+       "a"},
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    Agraph_t *graph = agmemread(graphs[k][0]);
+    if (graph == NULL) {
+      fprintf(stderr, "fdp, a node named as a cluster, graph %zu: no graph"
+                      " read\n", k);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "fdp");
+    int failed = agreseterrors() != 0;
+    Agnode_t *tail = agnode(graph, (char *)graphs[k][1], 0);
+    int drawn = tail != NULL && agfstout(graph, tail) != NULL &&
+                ED_spl(agfstout(graph, tail)) != NULL;
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || !drawn) {
+      fprintf(stderr, "fdp, a node named as a cluster, graph %zu: error %d,"
+                      " edge drawn %d\n", k, failed, drawn);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* With concentrate, the virtual edges merged away are kept in a record and
  * freed with the layout. A packed graph is laid out a component at a time,
  * and here clusters share nodes, so that components share edges: the second
@@ -1603,6 +1640,7 @@ int main(void) {
       an_edge_marked_by_the_component_before(gvc) != 0 ||
       a_rank_regrown_under_a_cluster(gvc) != 0 ||
       a_stub_that_misses_its_cluster(gvc) != 0 ||
+      fdp_a_node_named_as_a_cluster(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||

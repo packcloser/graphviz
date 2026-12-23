@@ -634,6 +634,23 @@ edit "${gv}/lib/dotgen/compound.c" \
   '^  return pp;$' \
   "boxIntersectf's assertion"
 
+# fdp lays a graph out through a graph derived from it (deriveGraph,
+# lib/fdpgen/layout.c), with a node for each cluster, named as the cluster,
+# and one for each node outside them, named as the node. An edge to a
+# cluster is written as an edge to a node of the cluster's name, and that
+# node is taken out again; where the edge is refused, as from a node inside
+# the cluster, the node stays. It was then given the cluster's derived node
+# for its own, with the next number: the derived graph had a node numbered
+# past its count, and findCComp's marks were read out of bounds (an
+# assertion in bitarray_get). The same for the node fdp derives for an
+# edge's port on a cluster, named from the cluster and the edge's ends, where
+# the graph has a node of that name. The edit has mkDeriveNode, which makes
+# all three kinds, give a derived node whose name is taken no name.
+edit "${gv}/lib/fdpgen/layout.c" \
+  's/^  dn = agnode(dg, name, 1);$/  dn = agnode(dg, agnode(dg, name, 0) ? NULL : name, 1);/' \
+  '^  dn = agnode(dg, agnode(dg, name, 0) ? NULL : name, 1);$' \
+  "mkDeriveNode's making of a derived node"
+
 # ortho cuts the room round the nodes into rectangles (partition,
 # lib/ortho/partition.c), which takes two coordinates for one when they are
 # within C_EPS of each other, or when adding C_EPS to the lower rounds up to
