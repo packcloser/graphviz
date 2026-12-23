@@ -1119,6 +1119,18 @@ edit "${gv}/lib/dotgen/dotsplines.c" \
   '^  hp = add_pointf(ND_coord(hn), (aghead(e) == hn ? ED_head_port(e) : ED_tail_port(e)).p);$' \
   "the right end of an edge within a rank" 2
 
+# sameport (lib/dotgen/sameport.c) gives the end edges share to each edge and
+# to the chain of virtual edges that stands for it across the ranks, which it
+# follows while the edges are of type VIRTUAL. The chain of an edge into or
+# out of a cluster starts with one of type CLUSTER_EDGE: the walk stopped
+# there, the chain's last edge kept no port, and the edge was routed to its
+# node's centre and, having a port, not clipped. The walk goes on through an
+# edge of either type.
+edit "${gv}/lib/dotgen/sameport.c" \
+  's/^		 f = ED_edge_type(f) == VIRTUAL &&$/		 f = (ED_edge_type(f) == VIRTUAL || ED_edge_type(f) == CLUSTER_EDGE) \&\&/' \
+  '^		 f = (ED_edge_type(f) == VIRTUAL || ED_edge_type(f) == CLUSTER_EDGE) &&$' \
+  "sameport's walk of an edge's chain" 2
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

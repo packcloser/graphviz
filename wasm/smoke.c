@@ -1244,6 +1244,56 @@ static int a_line_to_a_shared_end_turned(GVC_t *gvc) {
   return 0;
 }
 
+/* Two edges that share a head by samehead at a node in a cluster, one of
+ * them from three ranks up: that one ended at the node's centre. Under each
+ * rankdir the two must end within 2 points of each other, and neither more
+ * than 3 points inside the node's box. */
+static int a_shared_end_in_a_cluster(GVC_t *gvc) {
+  static const char *const dirs[] = {"TB", "LR", "BT", "RL"};
+  for (size_t at = 0; at < sizeof(dirs) / sizeof(dirs[0]); at++) {
+    char text[256];
+    snprintf(text, sizeof(text),
+             "digraph { rankdir=%s; subgraph cluster_0 { h } a -> x -> y -> h;"
+             " a -> h [samehead=s]; b -> h [samehead=s]; }",
+             dirs[at]);
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL) {
+      fputs("a shared end in a cluster: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    int failed = agreseterrors() != 0;
+    Agnode_t *const h = agnode(graph, "h", 0);
+    pointf ends[2] = {{0, 0}, {0, 0}};
+    int count = 0;
+    double in = 0;
+    for (Agedge_t *e = agfstin(graph, h); e != NULL; e = agnxtin(graph, e)) {
+      if (agtail(e) == agnode(graph, "y", 0) || ED_spl(e) == NULL ||
+          ED_spl(e)->size != 1 || count == 2) {
+        continue;
+      }
+      const bezier bz = ED_spl(e)->list[0];
+      const pointf end = bz.eflag ? bz.ep : bz.list[bz.size - 1];
+      ends[count++] = end;
+      in = fmin(in, fmax(fabs(end.x - ND_coord(h).x) - ND_xsize(h) / 2,
+                         fabs(end.y - ND_coord(h).y) - ND_ysize(h) / 2));
+    }
+    const double apart =
+        count == 2 ? hypot(ends[0].x - ends[1].x, ends[0].y - ends[1].y) : -1;
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || count != 2 || apart > 2 || in < -3) {
+      fprintf(stderr,
+              "a shared end in a cluster: rankdir=%s, error %d, %d ends, %.1f"
+              " points apart, %.1f inside the node\n",
+              dirs[at], failed, count, apart, in);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* Two edges that share a head by samehead at a node with self loops: dot
  * widens such a node to keep room for the loops, and the shared end was set
  * on the outline of the widened node, 19 points off the node itself. Each
@@ -2469,6 +2519,7 @@ int main(void) {
       a_shared_end_over_no_field(gvc) != 0 ||
       an_edge_between_record_neighbours(gvc) != 0 ||
       a_line_to_a_shared_end_turned(gvc) != 0 ||
+      a_shared_end_in_a_cluster(gvc) != 0 ||
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||
