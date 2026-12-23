@@ -1559,6 +1559,60 @@ static int a_shared_end_between_neighbours(GVC_t *gvc) {
   return 0;
 }
 
+/* An edge with a compass point of its own, between two neighbours in a rank
+ * that also have edges sharing an end by samehead: it was given their end.
+ * So is one that sets a samehead no other edge sets, which shares nothing.
+ * Under each rankdir, for two ports and both kinds, its end must be within 2
+ * points of where it is, from the node's centre, when the others share
+ * nothing. */
+static int an_own_end_beside_a_shared_end(GVC_t *gvc) {
+  static const char *const dirs[] = {"TB", "LR", "BT", "RL"};
+  static const char *const ports[] = {"s", "w"};
+  for (size_t at = 0; at < 16; at++) {
+    const char *const alone = at < 8 ? "" : " [samehead=h2]";
+    pointf from_centre[2];
+    int failed = 0;
+    int found = 0;
+    for (int shared = 0; shared < 2; shared++) {
+      char text[256];
+      snprintf(text, sizeof(text),
+               "digraph { rankdir=%s; { rank=same; n0; n1; } n1 -> n0:%s%s;"
+               " n1:e -> n0:n%s; n1 -> n0%s }",
+               dirs[at / 2 % 4], ports[at % 2], alone,
+               shared ? " [samehead=h1]" : "", shared ? " [samehead=h1]" : "");
+      Agraph_t *graph = agmemread(text);
+      if (graph == NULL) {
+        fputs("an own end beside a shared end: no graph read\n", stderr);
+        return 1;
+      }
+      agreseterrors();
+      gvLayout(gvc, graph, "dot");
+      failed += agreseterrors() != 0;
+      Agnode_t *const n0 = agnode(graph, "n0", 0);
+      Agedge_t *const e = agfstin(graph, n0);
+      if (e != NULL && ED_spl(e) != NULL && ED_spl(e)->size == 1) {
+        const bezier bz = ED_spl(e)->list[0];
+        const pointf end = bz.eflag ? bz.ep : bz.list[bz.size - 1];
+        from_centre[found++] =
+            (pointf){end.x - ND_coord(n0).x, end.y - ND_coord(n0).y};
+      }
+      gvFreeLayout(gvc, graph);
+      agclose(graph);
+    }
+    const double apart = found == 2 ? hypot(from_centre[1].x - from_centre[0].x,
+                                            from_centre[1].y - from_centre[0].y)
+                                    : 0;
+    if (failed || found != 2 || apart > 2) {
+      fprintf(stderr,
+              "an own end beside a shared end: rankdir=%s, port %s%s, error"
+              " %d, %d ends, %.1f points from its place\n",
+              dirs[at / 2 % 4], ports[at % 2], alone, failed, found, apart);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* A labelled edge has every rank of its graph doubled. With pack, dot ranked
  * the components singly and positioned and routed them as if doubly, and a
  * flat edge in rank 1 had the rank before the first read for it. The read
@@ -2667,6 +2721,7 @@ int main(void) {
       a_shared_end_from_opposite_sides(gvc) != 0 ||
       a_shared_end_at_a_node_with_loops(gvc) != 0 ||
       a_shared_end_between_neighbours(gvc) != 0 ||
+      an_own_end_beside_a_shared_end(gvc) != 0 ||
       a_shared_end_over_no_field(gvc) != 0 ||
       an_edge_between_record_neighbours(gvc) != 0 ||
       a_line_to_a_shared_end_turned(gvc) != 0 ||
