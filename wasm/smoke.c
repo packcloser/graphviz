@@ -1749,6 +1749,55 @@ static int an_ordered_layout_given_up_freed(GVC_t *gvc) {
   return 0;
 }
 
+/* newrank and a layout dot gives up while it positions the nodes: the nodes
+ * dot fills a cluster's empty ranks with were left in the graph, three more
+ * with each layout. dot reports an error for this graph; after each layout
+ * freed the graph must have its own five nodes and no subgraph of dot's.
+ * A subgraph of that name in a graph without newrank is the caller's own,
+ * and stays. */
+static int newrank_fill_gone_with_a_layout_given_up(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph { concentrate=true; newrank=true;"
+      " subgraph cluster_0 { n0; n1; n2; } subgraph cluster_1 { n3; n4; }"
+      " n3 -> n2 [lhead=cluster_0, label=\"L\"]; n3 -> n0; n1 -> n2;"
+      " n3 -> n1 [ltail=cluster_0]; n1 -> n4; }");
+  if (graph == NULL) {
+    fputs("newrank fill: no graph read\n", stderr);
+    return 1;
+  }
+  for (int round = 0; round < 3; round++) {
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    if (agreseterrors() == 0) {
+      fputs("newrank fill: not the layout dot gives up\n", stderr);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    if (agnnodes(graph) != 5 || agsubg(graph, "_new_rank", 0) != NULL) {
+      fprintf(stderr, "newrank fill: %d nodes after layout %d, for 5\n",
+              agnnodes(graph), round);
+      return 1;
+    }
+  }
+  agclose(graph);
+  Agraph_t *own = agmemread(
+      "digraph { subgraph _new_rank { a; b } a -> b; c -> a }");
+  if (own == NULL) {
+    fputs("newrank fill: no graph read\n", stderr);
+    return 1;
+  }
+  gvLayout(gvc, own, "dot");
+  gvFreeLayout(gvc, own);
+  const int kept = agnnodes(own) == 3 && agnedges(own) == 2 &&
+                   agsubg(own, "_new_rank", 0) != NULL;
+  agclose(own);
+  if (!kept) {
+    fputs("newrank fill: the graph's own subgraph was taken out\n", stderr);
+    return 1;
+  }
+  return 0;
+}
+
 /* With concentrate, the virtual edges merged away are kept in a record and
  * freed with the layout. A packed graph is laid out a component at a time,
  * and here clusters share nodes, so that components share edges: the second
@@ -2026,6 +2075,7 @@ int main(void) {
       labels_between_neighbours_ordered_turned(gvc) != 0 ||
       a_twin_between_clusters_listed(gvc) != 0 ||
       an_ordered_layout_given_up_freed(gvc) != 0 ||
+      newrank_fill_gone_with_a_layout_given_up(gvc) != 0 ||
       a_packed_layout_given_up_after_a_merge(gvc) != 0 ||
       a_packed_layout_given_up(gvc) != 0 ||
       fdp_whatever_the_heap(gvc) != 0 ||

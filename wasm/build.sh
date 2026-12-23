@@ -979,6 +979,21 @@ edit "${gv}/lib/cgraph/agstrcanon.h" \
 apply flat-rev-freed.patch "${gv}/lib/dotgen/dotinit.c" 4a1013e5c04895a9e2b0d85411e4719a4dc9189cd4a8ed1bcb748d10d127c3bf \
   'packcloser: among a node.s edges within its rank are the graph.s own'
 
+# For newrank, dot fills a cluster's empty ranks with nodes it adds to the
+# graph, in a subgraph "_new_rank", and takes them out before it routes the
+# edges (removeFill, lib/dotgen/dotinit.c). A layout given up before that,
+# by dot_mincross or dot_position, returned with them in: the caller's graph
+# had nodes it never made, three more with each layout of the graph of the
+# check, and they were laid out and written with it from then on. They are
+# left in until the layout is freed, as the lists dot_cleanup walks hold
+# them, and the edit has dot_cleanup take them out and close the subgraph,
+# for a layout made under newrank as removeFill is: a subgraph of that name
+# in a graph without newrank is the caller's own.
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's|^    dot_cleanup_graph(g);$|    { Agraph_t *const fill = (GD_flags(g) \& NEW_RANK) ? agsubg(g, "_new_rank", 0) : NULL; if (fill) { for (Agnode_t *next = NULL, *v = agfstnode(fill); v; v = next) { next = agnxtnode(fill, v); agdelnode(g, v); } agclose(fill); } } dot_cleanup_graph(g);|' \
+  '^    { Agraph_t \*const fill = (GD_flags(g) & NEW_RANK) ? agsubg(g, "_new_rank", 0) : NULL; if (fill) { .* } dot_cleanup_graph(g);$' \
+  "dot_cleanup's last step"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
