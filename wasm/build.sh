@@ -1154,6 +1154,16 @@ apply line-whole-once.patch "${gv}/lib/dotgen/dotsplines.c" 74f763fb4aae2065bb9c
 apply flat-lost-copy.patch "${gv}/lib/dotgen/dotsplines.c" 11648133226d6c718b330afc64894d8557e4c4536742dcde2e4120eb0770fa74 \
   'packcloser: the layout of the two nodes can fail to route an edge, and'
 
+# The copies make_flat_adj_edges routes are given the end sameport made by
+# the test "the end has no name". sameport writes its end, which has none,
+# over every edge an edge of a group was merged with: an edge with a port of
+# its own, beside edges that share an end between the same two neighbours,
+# ended at theirs. The end is handed over for an edge in a group as sameport
+# makes one: two edges or more that set the same samehead or sametail at
+# the node.
+apply own-end-beside-shared.patch "${gv}/lib/dotgen/dotsplines.c" 0c235a2d3e41d0f6ad3831f67a39e72fffe1bb1d8ad58602a4516f9dfd62af8a \
+  'packcloser: sameport makes one end for the edges of a group of two or'
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

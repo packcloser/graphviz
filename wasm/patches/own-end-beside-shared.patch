@@ -1,0 +1,51 @@
+--- lib/dotgen/dotsplines.c
++++ lib/dotgen/dotsplines.c
+@@ -1169,6 +1169,23 @@
+  * copy is taken out of its samehead or sametail, for sameport to leave the
+  * end as it is: there it would see the edges between these two nodes only.
+  */
++static bool shares_end(graph_t *g, edge_t *e, bool head) {
++  char *const name = head ? "samehead" : "sametail";
++  const char *const id = agget(e, name);
++  if (id == NULL || id[0] == '\0')
++    return false;
++  node_t *const n = head ? aghead(e) : agtail(e);
++  for (edge_t *f = head ? agfstin(g, n) : agfstout(g, n); f != NULL;
++       f = head ? agnxtin(g, f) : agnxtout(g, f)) {
++    if (AGMKOUT(f) == AGMKOUT(e) || aghead(f) == agtail(f))
++      continue;
++    const char *const other = agget(f, name);
++    if (other != NULL && strcmp(other, id) == 0)
++      return true;
++  }
++  return false;
++}
++
+ static void shared_end(edge_t *auxe, bool head, port given, bool flip) {
+   node_t *const n = head ? aghead(auxe) : agtail(auxe);
+   port prt = given;
+@@ -1267,15 +1284,20 @@
+   GD_dotroot(auxg) = auxg;
+   setEdgeType(auxg, et);
+   dot_init_node_edge(auxg);
+-  /* packcloser: an end with no name is one sameport made, for the edges that
+-   * share it in the graph: the copies would be routed without it */
++  /* packcloser: sameport makes one end for the edges of a group of two or
++   * more that set the same samehead or sametail at a node (shares_end): the
++   * copies would be routed without it. It also writes that end, which has no
++   * name, over the edges an edge of the group was merged with: an edge in no
++   * such group keeps the end its copy finds by its port. */
+   for (unsigned i = 0; i < cnt; i++) {
+     e = edges[i];
+     for (; ED_edge_type(e) != NORMAL; e = ED_to_orig(e))
+       ;
+-    if (ED_tail_port(e).defined && ED_tail_port(e).name == NULL)
++    if (ED_tail_port(e).defined && ED_tail_port(e).name == NULL &&
++        shares_end(g, e, false))
+       shared_end(ED_alg(e), false, ED_tail_port(e), GD_flip(g));
+-    if (ED_head_port(e).defined && ED_head_port(e).name == NULL)
++    if (ED_head_port(e).defined && ED_head_port(e).name == NULL &&
++        shares_end(g, e, true))
+       shared_end(ED_alg(e), true, ED_head_port(e), GD_flip(g));
+   }
+ 
