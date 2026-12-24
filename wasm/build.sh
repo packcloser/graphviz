@@ -1217,6 +1217,19 @@ edit "${gv}/lib/dotgen/dotinit.c" \
   's/^    ED_minlen(e) = late_int(e, E_minlen, 1, 0);$/& if (ED_minlen(e) > 1000) ED_minlen(e) = 1000;/' \
   '^    ED_minlen(e) = late_int(e, E_minlen, 1, 0); if (ED_minlen(e) > 1000) ED_minlen(e) = 1000;$' dot_init_edge
 
+# dot's clean-up frees the nodes dot made, and of each the lists of its edges
+# to the ranks above and below (free_virtual_node_list, lib/dotgen/dotinit.c).
+# A node dot made has edges within its rank too, when `ordering` ties it to
+# its neighbours, and a list of them, which nothing freed: 8 bytes a layout
+# of `digraph { ordering=in; n4 -> n5 [label="L"]; n6 -> n5; }`. The same
+# for the nodes concentrate merges away (dot_free_merged, lib/dotgen/conc.c).
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/^	    free_list(ND_in(vn));$/& free_list(ND_flat_out(vn)); free_list(ND_flat_in(vn)); free_list(ND_other(vn));/' \
+  'free_list(ND_in(vn)); free_list(ND_flat_out(vn)); free_list(ND_flat_in(vn)); free_list(ND_other(vn));$' free_virtual_node_list
+edit "${gv}/lib/dotgen/conc.c" \
+  's/^    free(ND_out(m->nodes\[i\]).list);$/& free(ND_flat_out(m->nodes[i]).list); free(ND_flat_in(m->nodes[i]).list); free(ND_other(m->nodes[i]).list);/' \
+  'free(ND_other(m->nodes\[i\]).list);$' dot_free_merged
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count
