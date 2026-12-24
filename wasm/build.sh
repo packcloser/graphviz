@@ -1194,6 +1194,14 @@ apply record-ends.patch "${gv}/lib/dotgen/dotsplines.c" 33d82ad5699b4aa8afffa582
 apply compass-turned.patch "${gv}/lib/dotgen/dotsplines.c" d121588ca2245a908ede5d082c576086de7a46b17fed89acd78a4cebe6e94b94 \
   'packcloser: whether the copy of e reads this end'"'"'s port itself, as dot has'
 
+# The layout of two neighbours in a rank is a graph of dot's own, auxg, and
+# what it has to say of a node (a label too large for its fixed size) the
+# graph has said already: said again, it names a graph the user never wrote.
+# The nodes and edges of that layout are set up with dot's messages off.
+edit "${gv}/lib/dotgen/dotsplines.c" \
+  's/^  dot_init_node_edge(auxg);$/  { const agerrlevel_t said = agseterr(AGMAX); dot_init_node_edge(auxg); agseterr(said); }/' \
+  '^  { const agerrlevel_t said = agseterr(AGMAX); dot_init_node_edge(auxg); agseterr(said); }$' make_flat_adj_edges
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
