@@ -1294,6 +1294,16 @@ edit "${gv}/lib/dotgen/dotinit.c" \
   's/^	if (GD_minrank(g) == -1)$/	if (made) agdelrec(g, "packcloser_ranks"); if (GD_minrank(g) == -1)/' \
   '^	if (made) agdelrec(g, "packcloser_ranks"); if (GD_minrank(g) == -1)$' "dot_cleanup_graph's freeing of the ranks"
 
+# dot_mincross (lib/dotgen/mincross.c) orders a graph a connected piece at a
+# time, the graph's node list standing for the piece at hand, and joins the
+# pieces again when all are done. A piece it gives up on left the list at
+# that piece: dot's clean-up, which frees what dot made by walking the list,
+# reached none of the others, 5 KiB a layout of the graph in smoke.c. The
+# pieces are joined before it returns the failure.
+edit "${gv}/lib/dotgen/mincross.c" \
+  's/^  cleanup2(g, nc, has_set_vlists);$/  if (rc != 0 \&\& GD_comp(g).size > 1) { node_t *u = NULL; for (size_t c = 0; c < GD_comp(g).size; c++) { node_t *v = GD_comp(g).list[c]; if (u) ND_next(u) = v; ND_prev(v) = u; while (ND_next(v)) v = ND_next(v); u = v; } GD_nlist(g) = GD_comp(g).list[0]; } &/' \
+  'GD_nlist(g) = GD_comp(g).list\[0\]; }   cleanup2(g, nc, has_set_vlists);$' dot_mincross
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count
