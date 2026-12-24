@@ -204,4 +204,5 @@ echo "the dot engine: two labelled subgraphs of one root laid out and freed, eig
 echo "the dot engine: clusters that share nodes laid out, with every freed block overwritten"
 echo "the dot engine: eight graphs laid out and freed a thousand times each, and the heap has not grown"
 echo "the dot engine: graphs laid out and freed twenty-five times each, and no block is left"
+echo "the neato engine: a graph with a weight laid out and freed twenty-five times, and no block is left"
 echo "the dot engine: 5 nodes laid out"

@@ -3382,6 +3382,36 @@ static int dot_leaves_no_block(GVC_t *gvc) {
   return 0;
 }
 
+/* neato too leaves no block: it kept the edges' weights of every layout of a
+ * graph that declares weight. */
+static int neato_leaves_no_block(GVC_t *gvc) {
+  Agraph_t *graph = agmemread("digraph { n2 -> n4; n1 -> n5 [weight=0]; }");
+  if (graph == NULL) {
+    fputs("neato leaves no block: no graph read\n", stderr);
+    return 1;
+  }
+  enum { settle = 5, rounds = 20 };
+  long at = 0;
+  for (int round = 0; round < settle + rounds; round++) {
+    if (round == settle) {
+      at = blocks_live;
+    }
+    agreseterrors();
+    if (gvLayout(gvc, graph, "neato") != 0 || agreseterrors() != 0) {
+      fputs("neato leaves no block: no layout\n", stderr);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+  }
+  if (blocks_live != at) {
+    fprintf(stderr, "neato leaves no block: %ld blocks left by %d layouts\n",
+            blocks_live - at, (int)rounds);
+    return 1;
+  }
+  agclose(graph);
+  return 0;
+}
+
 /* A root's edge taken into a subgraph that lacks one of its nodes, by its ID
  * and by its name: agidedge and agedge put the edge in without the node, and
  * wrote through the pointer to where the subgraph had it, which was null. */
@@ -3575,7 +3605,7 @@ int main(void) {
       one_drawing_however_many_layouts(gvc) != 0 ||
       labelled_subgraphs_laid_out(gvc) != 0 ||
       clusters_sharing_nodes_laid_out(gvc) != 0 || dot_keeps_nothing(gvc) != 0 ||
-      dot_leaves_no_block(gvc) != 0) {
+      dot_leaves_no_block(gvc) != 0 || neato_leaves_no_block(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

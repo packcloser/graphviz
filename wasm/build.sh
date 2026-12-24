@@ -1316,6 +1316,14 @@ edit "${gv}/lib/dotgen/dotinit.c" \
   's/^	    delete_flat_edge(e);$/& for (edge_t *o = ED_to_orig(e), *up; o \&\& AGDATA(o)->name == NULL \&\& ED_edge_type(o) == REVERSED; o = up) { up = ED_to_orig(o); free(o->base.data); free(o); }/' \
   'up = ED_to_orig(o); free(o->base.data); free(o); }$' free_virtual_edge_list
 
+# neato's makeGraphData (lib/neatogen/neatoinit.c) allocates the edges'
+# weights when the graph declares `weight`, and freeGraphData
+# (lib/neatogen/delaunay.c) frees the edges and their lengths and not the
+# weights: 32 bytes a layout of `digraph { n2 -> n4; n1 -> n5 [weight=0]; }`.
+edit "${gv}/lib/neatogen/delaunay.c" \
+  '/^void freeGraphData/,/^}/s/^	free(graph\[0\].ewgts);$/& free(graph[0].eweights);/' \
+  '^	free(graph\[0\].ewgts); free(graph\[0\].eweights);$' freeGraphData
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count
