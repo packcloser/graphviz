@@ -321,3 +321,18 @@ stays in it. Every row above is code `dot` is built from, unchanged.
   exit 139.
 
 No other row has been tried against `dot`.
+
+## Drawings left as upstream has them
+
+Faults that neither stop the library nor damage its memory, and that upstream's own sources
+have on the same graph: the library is not changed for them. What is changed is in the
+table above: what stops or corrupts, and what the library drew worse than upstream.
+
+- `pack` and a node in two clusters, neither inside the other
+  ([packcloser/graphviz#167](https://github.com/packcloser/graphviz/issues/167)): dot reports
+  the node as an error and goes on, lays the node out once for each component it is in, and
+  an edge drawn in one of those layouts stays where the node was then. On
+  `digraph { pack=16; subgraph cluster_0 { a; b; } subgraph cluster_1 { c; b; } d -> b; }`
+  the edge from `d` ends 1.78 inches from `b`, in the library and in `dot` 16.1.3 alike,
+  number for number. Without `pack` the graph is drawn right. The error is the answer: a node
+  belongs in one of the two.
