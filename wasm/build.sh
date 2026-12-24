@@ -901,6 +901,15 @@ edit "${gv}/lib/neatogen/neatoinit.c" \
   's/^    if ((str = agget(g, "maxiter")))$/    if ((str = agget(g, "maxiter")) \&\& atoi(str) >= 0)/' \
   '^    if ((str = agget(g, "maxiter")) && atoi(str) >= 0)$' neatoLayout
 
+# voro_margin is how far past the nodes the box reaches that neato's Voronoi
+# adjustment works in, as a share of their extent. Below 0 the box is inside
+# out, the nodes get places that are no numbers, and what places a label on
+# an edge reaches code it says cannot be reached. Below 0 is 0, the least
+# the attribute is documented to be.
+edit "${gv}/lib/neatogen/adjust.c" \
+  's/^    const double margin = (marg && \*marg != .\\0.) ? atof(marg) : 0.05;$/    const double margin = (marg \&\& *marg != 0) ? fmax(atof(marg), 0) : 0.05;/' \
+  '^    const double margin = (marg && \*marg != 0) ? fmax(atof(marg), 0) : 0.05;$' chkBoundBox
+
 # fdp takes K, the length it gives a spring, as it is written, and 0 or less
 # as 0: every force is then 0 over 0, no node has a place that is a number,
 # and what removes overlaps afterwards (newpos, lib/neatogen/adjust.c) reads

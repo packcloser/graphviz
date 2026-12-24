@@ -584,8 +584,9 @@ static int a_polyline_between_nodes_that_touch(GVC_t *gvc) {
 
 /* neato, fdp and sfdp stored a count of dimensions past what an unsigned
  * short holds as 0 and laid out in arrays of no dimension; neato took a
- * maxiter below 0 for a reason to lay nothing out, every node on one point.
- * Each graph is laid out, its two nodes apart. */
+ * maxiter below 0 for a reason to lay nothing out, every node on one point,
+ * and a voro_margin below 0 for a box inside out. Each graph is laid out,
+ * its two nodes apart. */
 static int a_count_that_is_none(GVC_t *gvc) {
   static const char *const cases[][2] = {
       {"neato", "digraph { dimen=65536; a -> b }"},
@@ -593,6 +594,8 @@ static int a_count_that_is_none(GVC_t *gvc) {
       {"fdp", "digraph { dim=65536; a -> b }"},
       {"sfdp", "digraph { dim=65536; a -> b }"},
       {"neato", "digraph { maxiter=\"-1\"; a -> b }"},
+      {"neato", "digraph { voro_margin=\"-1\"; sep=65536; overlap=voronoi;"
+                " a -> b [xlabel=\"X\"]; }"},
   };
   for (size_t k = 0; k < sizeof(cases) / sizeof(cases[0]); k++) {
     Agraph_t *graph = agmemread(cases[k][1]);
