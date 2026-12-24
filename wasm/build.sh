@@ -1304,6 +1304,18 @@ edit "${gv}/lib/dotgen/mincross.c" \
   's/^  cleanup2(g, nc, has_set_vlists);$/  if (rc != 0 \&\& GD_comp(g).size > 1) { node_t *u = NULL; for (size_t c = 0; c < GD_comp(g).size; c++) { node_t *v = GD_comp(g).list[c]; if (u) ND_next(u) = v; ND_prev(v) = u; while (ND_next(v)) v = ND_next(v); u = v; } GD_nlist(g) = GD_comp(g).list[0]; } &/' \
   'GD_nlist(g) = GD_comp(g).list\[0\]; }   cleanup2(g, nc, has_set_vlists);$' dot_mincross
 
+# For an edge within a rank that runs from right to left, mincross makes an
+# edge of its own the other way (flat_rev, lib/dotgen/mincross.c), which
+# dot's clean-up frees from its tail's list (flat-rev-freed.patch). When a
+# later pass turns the rank round, that edge runs the wrong way in its turn:
+# it is taken out of the list and another is made for it, which names it as
+# the edge it stands for. The one taken out was in no list any more and was
+# never freed: 280 bytes a layout of the graph in smoke.c. It is freed with
+# the edge that stands for it.
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/^	    delete_flat_edge(e);$/& for (edge_t *o = ED_to_orig(e), *up; o \&\& AGDATA(o)->name == NULL \&\& ED_edge_type(o) == REVERSED; o = up) { up = ED_to_orig(o); free(o->base.data); free(o); }/' \
+  'up = ED_to_orig(o); free(o->base.data); free(o); }$' free_virtual_edge_list
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count

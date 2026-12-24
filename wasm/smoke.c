@@ -3340,6 +3340,10 @@ static int dot_leaves_no_block(GVC_t *gvc) {
        " { rank=same; n5; n3; } n2 -> n0; n1 -> n5; n4 -> n5;"
        " n4 -> n4 [label=\"L\"]; }",
        1},
+      {"digraph { subgraph cluster_0 { } n5 -> n4; n2 -> n0; n5 -> n0;"
+       " n3 -> n4; n5 -> n3; n3 -> n0 [constraint=false];"
+       " n5 -> n5 [label=\"L\"]; }",
+       0},
       /* more graphs that left a block */
   };
   enum { settle = 5, rounds = 20 };
