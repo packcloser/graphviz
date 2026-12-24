@@ -1241,6 +1241,15 @@ edit "${gv}/lib/cgraph/graph.c" \
   's/^    aginternalmapclose(g);$/    if (par == NULL) aginternalmapclose(g);/' \
   '^    if (par == NULL) aginternalmapclose(g);$' agclose
 
+# flat_search (lib/dotgen/mincross.c) takes an edge within a rank that runs
+# back along its search out of the graph's lists and makes one the other way,
+# but not for an edge `ordering` made, which it drops: that edge was never
+# freed, 280 bytes a layout of
+# `digraph { ordering=out; subgraph cluster_0 { } n3 -> n2; n3 -> n2 [tailport=s]; }`.
+edit "${gv}/lib/dotgen/mincross.c" \
+  's/^        if (ED_edge_type(e) == FLATORDER)$/        const bool ordering = ED_edge_type(e) == FLATORDER; if (ordering) { free(e->base.data); free(e); } if (ordering)/' \
+  'if (ordering) { free(e->base.data); free(e); } if (ordering)$' flat_search
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count
