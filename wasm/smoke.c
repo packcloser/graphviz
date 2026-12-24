@@ -620,6 +620,31 @@ static int a_count_that_is_none(GVC_t *gvc) {
   return 0;
 }
 
+/* An edge of minlen 65536 beside a labelled one: dot made a node for each
+ * rank it crossed and did not come back. The edge is a thousand ranks long,
+ * two thousand with the ranks a label doubles. */
+static int an_edge_longer_than_any(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph { a -> b [label=\"L\"]; a -> b [minlen=65536]; }");
+  if (graph == NULL) {
+    fputs("an edge longer than any: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  if (gvLayout(gvc, graph, "dot") != 0 || agreseterrors() != 0) {
+    fputs("an edge longer than any: no layout\n", stderr);
+    return 1;
+  }
+  const int ranks = ND_rank(agnode(graph, "b", 0)) - ND_rank(agnode(graph, "a", 0));
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (ranks != 2000) {
+    fprintf(stderr, "an edge longer than any: %d ranks long\n", ranks);
+    return 1;
+  }
+  return 0;
+}
+
 /* A graph that sets pack is laid out a component at a time, and each is
  * made ready as its turn comes. When one fails, the ones after it never
  * were, and freeing the layout read what dot keeps for an edge in an edge
@@ -3251,6 +3276,7 @@ int main(void) {
       a_node_below_its_cluster(gvc) != 0 ||
       a_cluster_emptied_by_another(gvc) != 0 ||
       a_number_that_is_none(gvc) != 0 ||
+      an_edge_longer_than_any(gvc) != 0 ||
       a_margin_that_is_none(gvc) != 0 ||
       a_label_beside_a_node_past_an_int(gvc) != 0 ||
       an_integer_past_an_int(gvc) != 0 ||

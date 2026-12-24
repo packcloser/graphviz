@@ -1148,6 +1148,14 @@ edit "${gv}/lib/dotgen/dotinit.c" \
   '^    { Agraph_t \*const fill = (GD_flags(g) & NEW_RANK) ? agsubg(g, "_new_rank", 0) : NULL; if (fill) { .*if (aggetrec(v, "dot_fill", 0)) agdelnode(g, v); } if (aggetrec(fill, "dot_fill", 0)) agclose(fill); } } dot_cleanup_graph(g);$' \
   "dot_cleanup's last step"
 
+# dot makes a node for every rank an edge crosses, and its work grows with
+# the square of them: an edge of minlen 5000 beside a labelled one takes six
+# seconds, one of 20000 more than thirty, one of 65536 does not end. An
+# edge is at most a thousand ranks long.
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/^    ED_minlen(e) = late_int(e, E_minlen, 1, 0);$/& if (ED_minlen(e) > 1000) ED_minlen(e) = 1000;/' \
+  '^    ED_minlen(e) = late_int(e, E_minlen, 1, 0); if (ED_minlen(e) > 1000) ED_minlen(e) = 1000;$' dot_init_edge
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count

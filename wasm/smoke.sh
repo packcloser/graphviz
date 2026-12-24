@@ -82,6 +82,7 @@
 # to draw under fdp and neato each polyline between two nodes that touch,
 # to lay out under neato, fdp and sfdp a graph whose count of dimensions is
 # past what they keep it in, and under neato one whose maxiter is below 0,
+# to lay out an edge of minlen 65536 a thousand ranks long,
 # to free a layout given up under ordering without going through an edge
 # to a node already freed,
 # to free a layout given up under newrank with none of dot's nodes left in
