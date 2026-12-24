@@ -1,0 +1,204 @@
+--- lib/dotgen/dotsplines.c
++++ lib/dotgen/dotsplines.c
+@@ -844,6 +844,14 @@
+     agattr_text(auxg, AGEDGE, "headport", "");
+   if (!agattr_text(auxg, AGEDGE, "tailport", NULL))
+     agattr_text(auxg, AGEDGE, "tailport", "");
++
++  /* packcloser: what cloneNode sets for a record's copy */
++  static const char *const sized[] = {"width", "height", "fixedsize",
++                                      "fontsize"};
++  for (size_t i = 0; i < sizeof(sized) / sizeof(sized[0]); i++) {
++    if (!agattr_text(auxg, AGNODE, (char *)sized[i], NULL))
++      agattr_text(auxg, AGNODE, (char *)sized[i], "");
++  }
+ 
+   setState(auxg, attr_state);
+ 
+@@ -897,18 +905,32 @@
+   agclose(g);
+ }
+ 
+-/* If original graph has rankdir=LR or RL, records change shape,
+- * so we wrap a record node's label in "{...}" to prevent this.
++/* packcloser: a record is copied as a box of the record's size, with no
++ * field: the layout of the two nodes lays a record's fields out another way
++ * than the graph does, whatever the label is wrapped in, and an edge's end at
++ * a field is given to its copy as a place on the node (record_end).
+  */
+ static node_t *cloneNode(graph_t *g, node_t *orign) {
+   node_t *n = agnode(g, agnameof(orign), 1);
+   agbindrec(n, "Agnodeinfo_t", sizeof(Agnodeinfo_t), true);
+   agcopyattr(orign, n);
+   if (shapeOf(orign) == SH_RECORD) {
++    static const char *const plain[] = {"skew",    "distortion",  "orientation",
++                                        "regular", "peripheries", "sides"};
+     agxbuf buf = {0};
+-    agxbprint(&buf, "{%s}", ND_label(orign)->text);
+-    agset(n, "label", agxbuse(&buf));
++    agset(n, "shape", "box");
++    agset(n, "label", " ");
++    agset(n, "fontsize", "1");
++    agset(n, "fixedsize", "true");
++    agxbprint(&buf, "%.17g", ND_width(orign));
++    agset(n, "width", agxbuse(&buf));
++    agxbprint(&buf, "%.17g", ND_height(orign));
++    agset(n, "height", agxbuse(&buf));
+     agxbfree(&buf);
++    for (size_t i = 0; i < sizeof(plain) / sizeof(plain[0]); i++) {
++      if (agattr_text(agroot(g), AGNODE, (char *)plain[i], NULL))
++        agset(n, (char *)plain[i], "");
++    }
+   }
+ 
+   return n;
+@@ -1194,11 +1216,61 @@
+   prt.order = (unsigned char)fmax(
+       0, fmin(MC_SCALE - 1,
+               MC_SCALE * (ND_lw(n) + prt.p.x) / (ND_lw(n) + ND_rw(n))));
++  prt.side = (unsigned char)((flip ? (given.side << 1) | (given.side >> 3)
++                                   : (given.side >> 1) | (given.side << 3)) &
++                             (BOTTOM | RIGHT | TOP | LEFT));
++  if (given.constrained)
++    prt.theta += flip ? M_PI / 2 : -M_PI / 2;
+   if (head)
+     ED_head_port(auxe) = prt;
+   else
+     ED_tail_port(auxe) = prt;
+   agset(auxe, head ? "samehead" : "sametail", "");
++}
++
++/* packcloser: an end an edge of the graph has at a record, given to the
++ * edge's copy, whose node is a box. The place, the side and the angle are
++ * the graph's, turned as shared_end turns a place. The field's box is kept as
++ * a node keeps one, before its graph's rankdir turns it, so it is taken
++ * through the graph's rankdir, the quarter turn, and back through the
++ * layout's. An end still to be put on a side is put on it here, where the
++ * record is. */
++static void record_end(graph_t *g, edge_t *e, edge_t *auxe, bool head,
++                       boxf *box) {
++  node_t *const n = head ? aghead(e) : agtail(e);
++  node_t *const other = head ? agtail(e) : aghead(e);
++  const bool flip = GD_flip(g);
++  char *const name = agget(e, head ? "headport" : "tailport");
++  if (name == NULL || name[0] == '\0')
++    return;
++  char *const compass = strchr(name, ':');
++  if (compass != NULL)
++    *compass = '\0';
++  /* the graph has already said what it had to say of this port */
++  const agerrlevel_t said = agseterr(AGMAX);
++  port prt = ND_shape(n)->fns->portfn(n, name, compass ? compass + 1 : NULL);
++  agseterr(said);
++  if (compass != NULL)
++    *compass = ':';
++  if (!prt.defined)
++    return;
++  if (prt.dyna)
++    prt = resolvePort(n, other, &prt);
++  if (prt.bp != NULL) {
++    pointf c[2] = {prt.bp->LL, prt.bp->UR};
++    for (int i = 0; i < 2; i++) {
++      c[i] = cwrotatepf(c[i], 90 * GD_rankdir(agroot(g)));
++      c[i] = flip ? (pointf){-c[i].y, c[i].x} : (pointf){c[i].y, -c[i].x};
++      c[i] = ccwrotatepf(c[i], 90 * GD_rankdir(agroot(agraphof(auxe))));
++    }
++    *box = (boxf){{fmin(c[0].x, c[1].x), fmin(c[0].y, c[1].y)},
++                  {fmax(c[0].x, c[1].x), fmax(c[0].y, c[1].y)}};
++    prt.bp = box;
++  }
++  /* headclip or tailclip, which the copy has read */
++  if (!(head ? ED_head_port(auxe) : ED_tail_port(auxe)).clip)
++    prt.clip = false;
++  shared_end(auxe, head, prt, flip);
+ }
+ 
+ static int make_flat_adj_edges(graph_t *g, edge_t **edges, unsigned cnt,
+@@ -1213,7 +1285,6 @@
+   double midx, midy, leftx, rightx;
+   pointf del;
+   edge_t *hvye = NULL;
+-  static atomic_flag warned;
+ 
+   tn = agtail(e0), hn = aghead(e0);
+   unsigned labels = 0;
+@@ -1234,18 +1305,6 @@
+     /* flat edges without ports but with labels take more work */
+     else {
+       makeSimpleFlatLabels(tn, hn, edges, cnt, et, labels);
+-    }
+-    return 0;
+-  }
+-
+-  /* packcloser: only the layout of the two nodes, below, cannot take a
+-   * record; the edges with no port, drawn above, need nothing of the shape */
+-  if (shapeOf(tn) == SH_RECORD || shapeOf(hn) == SH_RECORD) {
+-    if (!atomic_flag_test_and_set(&warned)) {
+-      agwarningf("flat edge between adjacent nodes one of which has a record "
+-                 "shape - replace records with HTML-like labels\n");
+-      agerr(AGPREV, "  Edge %s %s %s\n", agnameof(tn),
+-            agisdirected(g) ? "->" : "--", agnameof(hn));
+     }
+     return 0;
+   }
+@@ -1271,6 +1330,11 @@
+     else
+       auxe = cloneEdge(auxg, auxh, auxt, e);
+     ED_alg(e) = auxe;
++    /* packcloser: a box has no field to find by name (record_end) */
++    if (shapeOf(agtail(e)) == SH_RECORD)
++      agset(auxe, "tailport", "");
++    if (shapeOf(aghead(e)) == SH_RECORD)
++      agset(auxe, "headport", "");
+     if (!hvye && !ED_tail_port(e).defined && !ED_head_port(e).defined) {
+       hvye = auxe;
+       ED_alg(hvye) = e;
+@@ -1288,7 +1352,10 @@
+    * more that set the same samehead or sametail at a node (shares_end): the
+    * copies would be routed without it. It also writes that end, which has no
+    * name, over the edges an edge of the group was merged with: an edge in no
+-   * such group keeps the end its copy finds by its port. */
++   * such group keeps the end its copy finds by its port.
++   * An end at a record is read again from the edge's own port and keeps its
++   * field's box, kept here while the copies are routed. */
++  boxf *const fields = gv_calloc(2 * cnt, sizeof(boxf));
+   for (unsigned i = 0; i < cnt; i++) {
+     e = edges[i];
+     for (; ED_edge_type(e) != NORMAL; e = ED_to_orig(e))
+@@ -1296,9 +1363,13 @@
+     if (ED_tail_port(e).defined && ED_tail_port(e).name == NULL &&
+         shares_end(g, e, false))
+       shared_end(ED_alg(e), false, ED_tail_port(e), GD_flip(g));
++    else if (shapeOf(agtail(e)) == SH_RECORD)
++      record_end(g, e, ED_alg(e), false, &fields[2 * i]);
+     if (ED_head_port(e).defined && ED_head_port(e).name == NULL &&
+         shares_end(g, e, true))
+       shared_end(ED_alg(e), true, ED_head_port(e), GD_flip(g));
++    else if (shapeOf(aghead(e)) == SH_RECORD)
++      record_end(g, e, ED_alg(e), true, &fields[2 * i + 1]);
+   }
+ 
+   /* packcloser: the layout of the two nodes merges no edge away, whatever the
+@@ -1309,12 +1380,14 @@
+   const int r = dot_mincross(auxg);
+   if (r != 0) {
+     Concentrate = concentrate;
++    free(fields);
+     return r;
+   }
+   {
+     const int rc = dot_position(auxg);
+     if (rc != 0) {
+       Concentrate = concentrate;
++      free(fields);
+       return rc;
+     }
+   }
+@@ -1335,6 +1408,7 @@
+   dot_sameports(auxg);
+   const int rc = dot_splines_(auxg, 0);
+   Concentrate = concentrate;
++  free(fields);
+   if (rc != 0) {
+     return rc;
+   }

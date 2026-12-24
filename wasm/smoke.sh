@@ -60,6 +60,9 @@
 # edges between the same two that share an end,
 # to end an edge with a port at a neighbour of fixed size smaller than its
 # label,
+# to draw the edges between two record nodes that are neighbours in a rank
+# when one has a port, and end that one in the field its port names, whatever
+# the rankdir,
 # to draw every edge of three between two nodes in one rank, one of them in
 # a cluster,
 # to free a layout given up under ordering without going through an edge

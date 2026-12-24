@@ -2332,6 +2332,109 @@ static int an_edge_between_record_neighbours(GVC_t *gvc) {
   return 0;
 }
 
+/* Two edges between two record nodes that are neighbours in a rank, one to
+ * a field by its port: neither was drawn, and dot said the first lost. Under
+ * each rankdir and for the record written both ways, both must be drawn with
+ * no error, and the one with the port must end in its field, within 1.5
+ * points, by the rects and pos dot writes. The field is the first, which a
+ * mirrored end would miss, and the second by its centre, an end no side
+ * holds, which only the field's own box brings there. */
+static int an_end_in_its_field_between_neighbours(GVC_t *gvc) {
+  static const char *const dirs[] = {"TB", "LR", "BT", "RL"};
+  static const char *const labels[] = {"<f0> x|<f1> y|<f2> z",
+                                       "{<f0> x|<f1> y|<f2> z}"};
+  static const char *const ports[] = {"f0", "f1:c"};
+  for (size_t at = 0; at < 16; at++) {
+    const size_t field = at / 8;
+    char text[256];
+    snprintf(text, sizeof(text),
+             "digraph { rankdir=%s; node [shape=record]; b [label=\"%s\"];"
+             " { rank=same; a; b } a -> b:%s; a -> b }",
+             dirs[at / 2 % 4], labels[at % 2], ports[field]);
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL) {
+      fputs("an end in its field: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    int failed = agreseterrors() != 0;
+    char *data = NULL;
+    size_t length = 0;
+    failed += gvRenderData(gvc, graph, "dot", &data, &length) != 0;
+    gvFreeRenderData(data);
+    Agnode_t *const a = agnode(graph, "a", 0);
+    int drawn = 0;
+    double out = 1000;
+    for (Agedge_t *e = agfstout(graph, a); e != NULL; e = agnxtout(graph, e)) {
+      const char *const pos = agget(e, "pos");
+      if (pos == NULL || pos[0] == '\0') {
+        continue;
+      }
+      drawn++;
+      const char *rects = agget(aghead(e), "rects");
+      double x, y, r[4];
+      for (size_t skip = 0; rects != NULL && skip < field; skip++) {
+        rects = strchr(rects, ' ');
+        rects += rects != NULL;
+      }
+      const char *const port = agget(e, "headport");
+      if (port == NULL || port[0] == '\0' || rects == NULL ||
+          sscanf(pos, "e,%lf,%lf", &x, &y) != 2 ||
+          sscanf(rects, "%lf,%lf,%lf,%lf", &r[0], &r[1], &r[2], &r[3]) != 4) {
+        continue;
+      }
+      out = fmax(fmax(r[0] - x, x - r[2]), fmax(r[1] - y, y - r[3]));
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || drawn != 2 || out > 1.5) {
+      fprintf(stderr,
+              "an end in its field: rankdir=%s, label %s, port %s, error %d,"
+              " %d edges drawn, the end %.1f points out of its field\n",
+              dirs[at / 2 % 4], labels[at % 2], ports[field], failed, drawn,
+              out);
+      return 1;
+    }
+  }
+  /* headclip=false: the end is the field's centre, not its side. */
+  Agraph_t *graph = agmemread(
+      "digraph { node [shape=record]; a [shape=box];"
+      " b [label=\"<f0> x|<f1> yyyy|<f2> zzzzzzzz\"]; { rank=same; a; b }"
+      " a -> b:f1:c [headclip=false] }");
+  if (graph == NULL) {
+    fputs("an end in its field, unclipped: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  int failed = agreseterrors() != 0;
+  char *data = NULL;
+  size_t length = 0;
+  failed += gvRenderData(gvc, graph, "dot", &data, &length) != 0;
+  gvFreeRenderData(data);
+  Agedge_t *const e = agfstout(graph, agnode(graph, "a", 0));
+  const char *const pos = e != NULL ? agget(e, "pos") : NULL;
+  const char *rects = agget(agnode(graph, "b", 0), "rects");
+  rects = rects != NULL ? strchr(rects, ' ') : NULL;
+  double x, y, r[4], off = 1000;
+  if (pos != NULL && rects != NULL &&
+      sscanf(pos, "e,%lf,%lf", &x, &y) == 2 &&
+      sscanf(rects + 1, "%lf,%lf,%lf,%lf", &r[0], &r[1], &r[2], &r[3]) == 4) {
+    off = hypot(x - (r[0] + r[2]) / 2, y - (r[1] + r[3]) / 2);
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (failed || off > 2) {
+    fprintf(stderr,
+            "an end in its field, unclipped: error %d, the end %.1f points"
+            " from the field's centre\n",
+            failed, off);
+    return 1;
+  }
+  return 0;
+}
+
 /* Three edges between two nodes of one rank, the first in a cluster, and
  * the other end one the cluster's edges are not gone through from: a node
  * in no cluster, or one dot took out of its cluster. dot marked the third
@@ -2772,6 +2875,7 @@ int main(void) {
       an_own_end_beside_a_shared_end(gvc) != 0 ||
       a_shared_end_over_no_field(gvc) != 0 ||
       an_edge_between_record_neighbours(gvc) != 0 ||
+      an_end_in_its_field_between_neighbours(gvc) != 0 ||
       a_line_to_a_shared_end_turned(gvc) != 0 ||
       a_shared_end_in_a_cluster(gvc) != 0 ||
       a_line_drawn_once_with_concentrate(gvc) != 0 ||
