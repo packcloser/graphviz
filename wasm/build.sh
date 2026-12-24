@@ -1131,6 +1131,21 @@ edit "${gv}/lib/dotgen/sameport.c" \
   '^		 f = (ED_edge_type(f) == VIRTUAL || ED_edge_type(f) == CLUSTER_EDGE) &&$' \
   "sameport's walk of an edge's chain" 2
 
+# make_regular_edge (lib/dotgen/dotsplines.c) draws an edge over several
+# ranks as one straight line under splines=line, through makeLineEdge, each
+# time it is handed a piece of the edge's chain of virtual edges. With
+# concentrate an edge has several pieces, and one can start at a virtual node:
+# makeLineEdge took a piece whose tail is not the edge's tail for a reversed
+# edge, and the edge got a second whole line, from its head's centre to its
+# tail, with the arrow at the tail. The line is drawn once an edge, from the
+# node of the lower rank by the ranks, and installed from the edge's own
+# upper node. Each edge of a group between the same two nodes gets its own
+# line at its own ends, with or without concentrate: all were drawn along
+# the first one's, at the first one's ports. Applied to dotsplines.c as every
+# fix above left it.
+apply line-whole-once.patch "${gv}/lib/dotgen/dotsplines.c" 74f763fb4aae2065bb9c2ef2b16a0c92ed969154705b9b36d577be3e8dc84ae4 \
+  'packcloser: the whole edge is drawn here, once, from its node of the'
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

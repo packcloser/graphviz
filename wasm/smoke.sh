@@ -50,6 +50,10 @@
 # it shares an end at, whatever the rankdir,
 # to end an edge into a cluster at the end it shares with others at its
 # node,
+# to draw an edge over several ranks as one line, once, from its tail to
+# its head, with concentrate,
+# to end an edge drawn as a line over several ranks at its own end, beside
+# one between the same nodes that has a port,
 # to draw every edge of three between two nodes in one rank, one of them in
 # a cluster,
 # to free a layout given up under ordering without going through an edge
