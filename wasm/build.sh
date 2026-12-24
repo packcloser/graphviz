@@ -96,6 +96,15 @@ edit "${gv}/lib/common/utils.c" \
   's/^  if (p == endp)$/  if (p == endp || !isfinite(rv))/' \
   '^  if (p == endp || !isfinite(rv))$' late_double
 
+# late_int (lib/common/utils.c) reads an integer into a long and takes one
+# past INT_MAX for unset. wasm32's long is an int: strtol stops at INT_MAX,
+# the test never holds, and a weight of 4294967296 is 2147483647 where
+# upstream's dot has 1; network simplex then finds the weights' sum past an
+# int and exits. Read into a long long, it is unset here too.
+edit "${gv}/lib/common/utils.c" \
+  's/^  long rv = strtol(p, &endp, 10);$/  long long rv = strtoll(p, \&endp, 10);/' \
+  '^  long long rv = strtoll(p, &endp, 10);$' late_int
+
 # xlhdxload (lib/label/xlabels.c) asserts that the middle of what a label is
 # placed for fits an int, and a node whose height is 4294967296 has its
 # middle past one: neato and fdp, which place an edge's label there, stopped.

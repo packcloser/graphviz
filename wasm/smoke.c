@@ -427,6 +427,31 @@ static int a_label_beside_a_node_past_an_int(GVC_t *gvc) {
   return 0;
 }
 
+/* An integer attribute past what an int holds is unset, by a test on a long
+ * that wasm32's long never met: the weight was the largest int, and dot,
+ * adding weights up past an int, exited. The edge has the weight of one
+ * that sets none. */
+static int an_integer_past_an_int(GVC_t *gvc) {
+  Agraph_t *graph = agmemread("digraph { a -> b [weight=4294967296]; }");
+  if (graph == NULL) {
+    fputs("an integer past an int: no graph read\n", stderr);
+    return 1;
+  }
+  if (gvLayout(gvc, graph, "dot") != 0) {
+    fputs("an integer past an int: no layout\n", stderr);
+    return 1;
+  }
+  const Agedge_t *e = agfstout(graph, agfstnode(graph));
+  if (e == NULL || ED_weight(e) != 1) {
+    fprintf(stderr, "an integer past an int: the edge's weight is %d\n",
+            e == NULL ? -1 : ED_weight(e));
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 /* A graph that sets pack is laid out a component at a time, and each is
  * made ready as its turn comes. When one fails, the ones after it never
  * were, and freeing the layout read what dot keeps for an edge in an edge
@@ -3059,6 +3084,7 @@ int main(void) {
       a_cluster_emptied_by_another(gvc) != 0 ||
       a_number_that_is_none(gvc) != 0 ||
       a_label_beside_a_node_past_an_int(gvc) != 0 ||
+      an_integer_past_an_int(gvc) != 0 ||
       an_ordering_edge_turned_round(gvc) != 0 ||
       ortho_cells_forgotten(gvc) != 0 ||
       ortho_given_no_node(gvc) != 0 ||
