@@ -1164,6 +1164,15 @@ apply flat-lost-copy.patch "${gv}/lib/dotgen/dotsplines.c" 11648133226d6c718b330
 apply own-end-beside-shared.patch "${gv}/lib/dotgen/dotsplines.c" 0c235a2d3e41d0f6ad3831f67a39e72fffe1bb1d8ad58602a4516f9dfd62af8a \
   'packcloser: sameport makes one end for the edges of a group of two or'
 
+# The layout of two neighbours in a rank, in dot (make_flat_adj_edges), looks
+# the node attribute fixedsize up as "fixed", which no graph has: in it no
+# node is of fixed size, a node smaller than its label and margin is laid out
+# at the label's size, and the edges are routed to that larger node, short of
+# the real one.
+edit "${gv}/lib/dotgen/dotsplines.c" \
+  's/^  N_fixed = agfindnodeattr(auxg, "fixed");$/  N_fixed = agfindnodeattr(auxg, "fixedsize");/' \
+  '^  N_fixed = agfindnodeattr(auxg, "fixedsize");$' setState
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
