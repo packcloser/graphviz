@@ -1,0 +1,170 @@
+--- lib/dotgen/dotsplines.c
++++ lib/dotgen/dotsplines.c
+@@ -908,7 +908,7 @@
+ /* packcloser: a record is copied as a box of the record's size, with no
+  * field: the layout of the two nodes lays a record's fields out another way
+  * than the graph does, whatever the label is wrapped in, and an edge's end at
+- * a field is given to its copy as a place on the node (record_end).
++ * a field is given to its copy as a place on the node (own_end).
+  */
+ static node_t *cloneNode(graph_t *g, node_t *orign) {
+   node_t *n = agnode(g, agnameof(orign), 1);
+@@ -1208,17 +1208,52 @@
+   return false;
+ }
+ 
+-static void shared_end(edge_t *auxe, bool head, port given, bool flip) {
++static bool set_on(edge_t *e, char *name) {
++  const char *const value = agget(e, name);
++  return value != NULL && value[0] != '\0';
++}
++
++/* packcloser: whether the copy of e reads this end's port itself, as dot has
++ * it do. It cannot at a record, whose copy is a box. Under BT and RL it
++ * would put the port as under TB and LR, mirrored, the layout of the two
++ * nodes being never BT or RL: only "_", a side for dot to pick, is left to
++ * it there, since it picks the side that faces the other node. */
++static bool end_left_to_copy(graph_t *g, edge_t *e, bool head) {
++  const char *const name = agget(e, head ? "headport" : "tailport");
++  if (name == NULL || shapeOf(head ? aghead(e) : agtail(e)) == SH_RECORD)
++    return false;
++  const int rankdir = GD_rankdir(agroot(g));
++  return rankdir == RANKDIR_TB || rankdir == RANKDIR_LR ||
++         strcmp(name, "_") == 0;
++}
++
++static void shared_end(edge_t *auxe, bool head, port given, bool flip,
++                       bool own, bool record) {
+   node_t *const n = head ? aghead(auxe) : agtail(auxe);
+   port prt = given;
+   prt.p = flip ? (pointf){-given.p.y, given.p.x}
+                : (pointf){given.p.y, -given.p.x};
+-  prt.order = (unsigned char)fmax(
+-      0, fmin(MC_SCALE - 1,
+-              MC_SCALE * (ND_lw(n) + prt.p.x) / (ND_lw(n) + ND_rw(n))));
+-  prt.side = (unsigned char)((flip ? (given.side << 1) | (given.side >> 3)
+-                                   : (given.side >> 1) | (given.side << 3)) &
+-                             (BOTTOM | RIGHT | TOP | LEFT));
++  /* an end of the edge's own gets the order compassPort gives a place, and
++   * keeps a corner's two sides as compassPort leaves them under a rankdir:
++   * what the copy had when it read the port itself. A record's copy never
++   * read one: its corner is turned with the rest. */
++  const bool corner = (given.side & (given.side - 1)) != 0;
++  if (!own) {
++    prt.order = (unsigned char)fmax(
++        0, fmin(MC_SCALE - 1,
++                MC_SCALE * (ND_lw(n) + prt.p.x) / (ND_lw(n) + ND_rw(n))));
++  } else if (prt.p.x == 0 && prt.p.y == 0) {
++    prt.order = MC_SCALE / 2;
++  } else {
++    double angle = atan2(prt.p.y, prt.p.x) + 1.5 * M_PI;
++    if (angle >= 2 * M_PI)
++      angle -= 2 * M_PI;
++    prt.order = (unsigned char)(MC_SCALE * angle / (2 * M_PI));
++  }
++  if (!own || !corner || record)
++    prt.side = (unsigned char)((flip ? (given.side << 1) | (given.side >> 3)
++                                     : (given.side >> 1) | (given.side << 3)) &
++                               (BOTTOM | RIGHT | TOP | LEFT));
+   if (given.constrained)
+     prt.theta += flip ? M_PI / 2 : -M_PI / 2;
+   if (head)
+@@ -1228,21 +1263,24 @@
+   agset(auxe, head ? "samehead" : "sametail", "");
+ }
+ 
+-/* packcloser: an end an edge of the graph has at a record, given to the
+- * edge's copy, whose node is a box. The place, the side and the angle are
+- * the graph's, turned as shared_end turns a place. The field's box is kept as
+- * a node keeps one, before its graph's rankdir turns it, so it is taken
+- * through the graph's rankdir, the quarter turn, and back through the
+- * layout's. An end still to be put on a side is put on it here, where the
+- * record is. */
+-static void record_end(graph_t *g, edge_t *e, edge_t *auxe, bool head,
++/* packcloser: an end an edge of the graph has by its own port, given to the
++ * edge's copy: the layout of the two nodes is never BT or RL and would put a
++ * compass point as under TB or LR, and a record's copy is a box. The place,
++ * the side and the angle are the graph's, turned as shared_end turns a place.
++ * The box of a field or of a cell is kept as a node keeps one, before its
++ * graph's rankdir turns it, so it is taken through the graph's rankdir, the
++ * quarter turn, and back through the layout's. An end still to be put on a
++ * side is put on it here, where the node is. */
++static void own_end(graph_t *g, edge_t *e, edge_t *auxe, bool head,
+                        boxf *box) {
+   node_t *const n = head ? aghead(e) : agtail(e);
+   node_t *const other = head ? agtail(e) : aghead(e);
+   const bool flip = GD_flip(g);
+   char *const name = agget(e, head ? "headport" : "tailport");
+-  if (name == NULL || name[0] == '\0')
++  if (name == NULL || name[0] == '\0' || end_left_to_copy(g, e, head))
+     return;
++  /* what reading the name on the copy would have set, whatever it names */
++  ND_has_port(head ? aghead(auxe) : agtail(auxe)) = true;
+   char *const compass = strchr(name, ':');
+   if (compass != NULL)
+     *compass = '\0';
+@@ -1252,8 +1290,6 @@
+   agseterr(said);
+   if (compass != NULL)
+     *compass = ':';
+-  if (!prt.defined)
+-    return;
+   if (prt.dyna)
+     prt = resolvePort(n, other, &prt);
+   if (prt.bp != NULL) {
+@@ -1270,7 +1306,7 @@
+   /* headclip or tailclip, which the copy has read */
+   if (!(head ? ED_head_port(auxe) : ED_tail_port(auxe)).clip)
+     prt.clip = false;
+-  shared_end(auxe, head, prt, flip);
++  shared_end(auxe, head, prt, flip, true, shapeOf(n) == SH_RECORD);
+ }
+ 
+ static int make_flat_adj_edges(graph_t *g, edge_t **edges, unsigned cnt,
+@@ -1330,10 +1366,10 @@
+     else
+       auxe = cloneEdge(auxg, auxh, auxt, e);
+     ED_alg(e) = auxe;
+-    /* packcloser: a box has no field to find by name (record_end) */
+-    if (shapeOf(agtail(e)) == SH_RECORD)
++    /* packcloser: the ends are worked out in the graph (own_end) */
++    if (set_on(e, "tailport") && !end_left_to_copy(g, e, false))
+       agset(auxe, "tailport", "");
+-    if (shapeOf(aghead(e)) == SH_RECORD)
++    if (set_on(e, "headport") && !end_left_to_copy(g, e, true))
+       agset(auxe, "headport", "");
+     if (!hvye && !ED_tail_port(e).defined && !ED_head_port(e).defined) {
+       hvye = auxe;
+@@ -1352,9 +1388,8 @@
+    * more that set the same samehead or sametail at a node (shares_end): the
+    * copies would be routed without it. It also writes that end, which has no
+    * name, over the edges an edge of the group was merged with: an edge in no
+-   * such group keeps the end its copy finds by its port.
+-   * An end at a record is read again from the edge's own port and keeps its
+-   * field's box, kept here while the copies are routed. */
++   * such group has its end read again from its own port, with the box of
++   * its field or cell, kept here while the copies are routed. */
+   boxf *const fields = gv_calloc(2 * cnt, sizeof(boxf));
+   for (unsigned i = 0; i < cnt; i++) {
+     e = edges[i];
+@@ -1362,14 +1397,14 @@
+       ;
+     if (ED_tail_port(e).defined && ED_tail_port(e).name == NULL &&
+         shares_end(g, e, false))
+-      shared_end(ED_alg(e), false, ED_tail_port(e), GD_flip(g));
+-    else if (shapeOf(agtail(e)) == SH_RECORD)
+-      record_end(g, e, ED_alg(e), false, &fields[2 * i]);
++      shared_end(ED_alg(e), false, ED_tail_port(e), GD_flip(g), false, false);
++    else
++      own_end(g, e, ED_alg(e), false, &fields[2 * i]);
+     if (ED_head_port(e).defined && ED_head_port(e).name == NULL &&
+         shares_end(g, e, true))
+-      shared_end(ED_alg(e), true, ED_head_port(e), GD_flip(g));
+-    else if (shapeOf(aghead(e)) == SH_RECORD)
+-      record_end(g, e, ED_alg(e), true, &fields[2 * i + 1]);
++      shared_end(ED_alg(e), true, ED_head_port(e), GD_flip(g), false, false);
++    else
++      own_end(g, e, ED_alg(e), true, &fields[2 * i + 1]);
+   }
+ 
+   /* packcloser: the layout of the two nodes merges no edge away, whatever the

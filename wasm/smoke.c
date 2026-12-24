@@ -2435,6 +2435,77 @@ static int an_end_in_its_field_between_neighbours(GVC_t *gvc) {
   return 0;
 }
 
+/* An edge from a compass point of a node to its neighbour in the rank, and
+ * one from another rank to the same point: under BT and RL the first left
+ * the node at the mirrored point, a node's height or width away. Under each
+ * rankdir and for two points, the two ends must be within 3 points. */
+static int a_compass_point_between_neighbours(GVC_t *gvc) {
+  static const char *const dirs[] = {"TB", "LR", "BT", "RL"};
+  static const char *const ports[] = {"n", "e"};
+  for (size_t at = 0; at < 8; at++) {
+    char text[256];
+    snprintf(text, sizeof(text),
+             "digraph { rankdir=%s; node [shape=box];"
+             " a [width=1.5, height=1]; { rank=same; a; b }"
+             " a:%s -> b; c -> a:%s }",
+             dirs[at / 2], ports[at % 2], ports[at % 2]);
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL) {
+      fputs("a compass point between neighbours: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    const int failed = agreseterrors() != 0;
+    Agnode_t *const a = agnode(graph, "a", 0);
+    Agedge_t *const out = agfstout(graph, a);
+    Agedge_t *const in = agfstin(graph, a);
+    double apart = 1000;
+    if (out != NULL && in != NULL && ED_spl(out) != NULL &&
+        ED_spl(in) != NULL && ED_spl(out)->size == 1 &&
+        ED_spl(in)->size == 1) {
+      const bezier from = ED_spl(out)->list[0];
+      const bezier to = ED_spl(in)->list[0];
+      const pointf leaves = from.sflag ? from.sp : from.list[0];
+      const pointf arrives = to.eflag ? to.ep : to.list[to.size - 1];
+      apart = hypot(leaves.x - arrives.x, leaves.y - arrives.y);
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || apart > 3) {
+      fprintf(stderr,
+              "a compass point between neighbours: rankdir=%s, port %s, error"
+              " %d, the two ends %.1f points apart\n",
+              dirs[at / 2], ports[at % 2], failed, apart);
+      return 1;
+    }
+  }
+  /* A record's corner: its two sides are turned with its place, or the
+   * route of the two nodes has no way in and the edge is lost. */
+  Agraph_t *graph = agmemread(
+      "digraph { n0 [shape=box];"
+      " n2 [shape=record, label=\"<f0> z|\\{k\\}|w w w\"];"
+      " { rank=same; n0; n2 } n0 -> n2:sw }");
+  if (graph == NULL) {
+    fputs("a compass point at a record's corner: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  const int failed = agreseterrors() != 0;
+  Agedge_t *const e = agfstout(graph, agnode(graph, "n0", 0));
+  const int drawn = e != NULL && ED_spl(e) != NULL;
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (failed || !drawn) {
+    fprintf(stderr,
+            "a compass point at a record's corner: error %d, drawn %d\n",
+            failed, drawn);
+    return 1;
+  }
+  return 0;
+}
+
 /* Three edges between two nodes of one rank, the first in a cluster, and
  * the other end one the cluster's edges are not gone through from: a node
  * in no cluster, or one dot took out of its cluster. dot marked the third
@@ -2876,6 +2947,7 @@ int main(void) {
       a_shared_end_over_no_field(gvc) != 0 ||
       an_edge_between_record_neighbours(gvc) != 0 ||
       an_end_in_its_field_between_neighbours(gvc) != 0 ||
+      a_compass_point_between_neighbours(gvc) != 0 ||
       a_line_to_a_shared_end_turned(gvc) != 0 ||
       a_shared_end_in_a_cluster(gvc) != 0 ||
       a_line_drawn_once_with_concentrate(gvc) != 0 ||
