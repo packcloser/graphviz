@@ -79,6 +79,7 @@
 # or less,
 # to lay out under neato and fdp a graph whose margin, place, scale or ratio
 # is no number a drawing has,
+# to draw under fdp and neato each polyline between two nodes that touch,
 # to free a layout given up under ordering without going through an edge
 # to a node already freed,
 # to free a layout given up under newrank with none of dot's nodes left in

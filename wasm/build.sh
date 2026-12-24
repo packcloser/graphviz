@@ -869,6 +869,17 @@ apply ortho-coords.patch "${gv}/lib/ortho/maze.c" 8701cadf6508007701a6be022996d7
 apply maze-check.patch "${gv}/lib/ortho/maze.c" daa149bc54b8fbb05bbe8ce7d2753d0cb1aa726cf21a243ed380bc902aeed87d \
   'packcloser: false for a maze with a side that has no cell on one hand'
 
+# clip_and_install (lib/common/splines.c) clips a route at its two nodes by
+# stepping its start forward and its end back to the piece that leaves each
+# node. Between nodes that touch, the start passes the end: the drawing is
+# given a size counted from the wrong side, larger than what was allocated
+# for it, and whatever sizes the drawing next reads outside it, or neato and
+# fdp, placing a label on it, reach the code they say cannot be reached.
+# The start stops at the end: one piece is drawn.
+edit "${gv}/lib/common/splines.c" \
+  's/^  arrow_clip(fe, hn, ps, &start, &end, newspl, info);$/  if (start > end) start = end; arrow_clip(fe, hn, ps, \&start, \&end, newspl, info);/' \
+  '^  if (start > end) start = end; arrow_clip(fe, hn, ps, &start, &end, newspl, info);$' clip_and_install
+
 # fdp takes K, the length it gives a spring, as it is written, and 0 or less
 # as 0: every force is then 0 over 0, no node has a place that is a number,
 # and what removes overlaps afterwards (newpos, lib/neatogen/adjust.c) reads

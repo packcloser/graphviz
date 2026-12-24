@@ -537,6 +537,51 @@ static int a_margin_that_is_none(GVC_t *gvc) {
   return 0;
 }
 
+/* Between two nodes that touch, a polyline's clip at one node passed its
+ * clip at the other, and the drawing got a size larger than what it was
+ * allocated: fdp, placing a label on it, stopped in code it says is never
+ * reached, and neato read outside the drawing. Each edge is drawn with four
+ * points or more, and no error. */
+static int a_polyline_between_nodes_that_touch(GVC_t *gvc) {
+  static const char *const cases[][2] = {
+      {"fdp", "digraph { splines=polyline; overlap=compress;"
+              " n0 [shape=cylinder]; n0 -> n1; n1 -> n0 [xlabel=\"X\"]; }"},
+      {"fdp", "digraph { splines=polyline; overlap=voronoi; n0 [shape=polygon];"
+              " n1 [shape=cylinder]; n1 -> n0; n0 -> n1 [label=\"L\"]; }"},
+      {"neato", "digraph { scale=0.0000001; splines=polyline; a -> b; b -> a }"},
+  };
+  for (size_t k = 0; k < sizeof(cases) / sizeof(cases[0]); k++) {
+    Agraph_t *graph = agmemread(cases[k][1]);
+    if (graph == NULL) {
+      fprintf(stderr, "a polyline between nodes that touch, graph %zu: no"
+                      " graph read\n", k);
+      return 1;
+    }
+    const agerrlevel_t said = agseterr(AGERR);
+    agreseterrors();
+    int bad = gvLayout(gvc, graph, cases[k][0]) != 0 || agreseterrors() > AGWARN;
+    agseterr(said);
+    for (Agnode_t *n = agfstnode(graph); !bad && n != NULL;
+         n = agnxtnode(graph, n)) {
+      for (Agedge_t *e = agfstout(graph, n); e != NULL;
+           e = agnxtout(graph, e)) {
+        if (ED_spl(e) == NULL || ED_spl(e)->size == 0 ||
+            ED_spl(e)->list[0].size < 4 || ED_spl(e)->list[0].size > 64) {
+          bad = 1;
+        }
+      }
+    }
+    if (bad) {
+      fprintf(stderr, "a polyline between nodes that touch, graph %zu: an"
+                      " edge with no drawing of a size\n", k);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
 /* A graph that sets pack is laid out a component at a time, and each is
  * made ready as its turn comes. When one fails, the ones after it never
  * were, and freeing the layout read what dot keeps for an edge in an edge
@@ -3184,6 +3229,7 @@ int main(void) {
       a_stub_that_misses_its_cluster(gvc) != 0 ||
       fdp_a_node_named_as_a_cluster(gvc) != 0 ||
       fdp_springs_of_no_length(gvc) != 0 ||
+      a_polyline_between_nodes_that_touch(gvc) != 0 ||
       xdot_with_a_tail_not_counted(gvc) != 0 ||
       curved_edges_behind_another(gvc) != 0 ||
       curved_edges_from_their_tails(gvc) != 0 ||
