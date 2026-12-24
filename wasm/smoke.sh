@@ -58,6 +58,8 @@
 # layout of the two alone loses it,
 # to end an edge between two neighbours in a rank at its own port, beside
 # edges between the same two that share an end,
+# to end an edge with a port at a neighbour of fixed size smaller than its
+# label,
 # to draw every edge of three between two nodes in one rank, one of them in
 # a cluster,
 # to free a layout given up under ordering without going through an edge

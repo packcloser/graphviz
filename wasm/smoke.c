@@ -1613,6 +1613,54 @@ static int an_own_end_beside_a_shared_end(GVC_t *gvc) {
   return 0;
 }
 
+/* A node of fixed size smaller than its label and margin, with an edge with
+ * a port from its neighbour in the rank: the layout of the two nodes took
+ * the node at its label's size, and the edges stopped short of it. Under
+ * each rankdir both edges must end within 2 points of b's outline, which is
+ * 36 points by 21.6 as given. */
+static int a_fixed_size_neighbour(GVC_t *gvc) {
+  static const char *const dirs[] = {"TB", "LR", "BT", "RL"};
+  for (size_t at = 0; at < 4; at++) {
+    char text[256];
+    snprintf(text, sizeof(text),
+             "digraph { rankdir=%s; a [shape=box]; b [shape=box,"
+             " fixedsize=true, width=0.5, height=0.3, margin=0.5, label=\"x\"];"
+             " { rank=same; a; b } a:e -> b; a -> b }",
+             dirs[at]);
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL) {
+      fputs("a fixed-size neighbour: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    const int failed = agreseterrors() != 0;
+    Agnode_t *const b = agnode(graph, "b", 0);
+    int found = 0;
+    double away = 0;
+    for (Agedge_t *e = agfstin(graph, b); e != NULL; e = agnxtin(graph, e)) {
+      if (ED_spl(e) == NULL || ED_spl(e)->size != 1)
+        continue;
+      const bezier bz = ED_spl(e)->list[0];
+      const pointf end = bz.eflag ? bz.ep : bz.list[bz.size - 1];
+      const double dx = fmax(fabs(end.x - ND_coord(b).x) - 18, 0);
+      const double dy = fmax(fabs(end.y - ND_coord(b).y) - 10.8, 0);
+      away = fmax(away, hypot(dx, dy));
+      found++;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || found != 2 || away > 2) {
+      fprintf(stderr,
+              "a fixed-size neighbour: rankdir=%s, error %d, %d edges drawn,"
+              " %.1f points from the node\n",
+              dirs[at], failed, found, away);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* A labelled edge has every rank of its graph doubled. With pack, dot ranked
  * the components singly and positioned and routed them as if doubly, and a
  * flat edge in rank 1 had the rank before the first read for it. The read
@@ -2729,6 +2777,7 @@ int main(void) {
       a_line_drawn_once_with_concentrate(gvc) != 0 ||
       a_line_at_its_own_ends(gvc) != 0 ||
       a_copy_lost_between_neighbours(gvc) != 0 ||
+      a_fixed_size_neighbour(gvc) != 0 ||
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||
