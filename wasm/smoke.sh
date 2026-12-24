@@ -48,6 +48,8 @@
 # when none of them has a port, whatever the rankdir,
 # to end an edge drawn as a line within a rank on the outline of the node
 # it shares an end at, whatever the rankdir,
+# to end an edge into a cluster at the end it shares with others at its
+# node,
 # to draw every edge of three between two nodes in one rank, one of them in
 # a cluster,
 # to free a layout given up under ordering without going through an edge
