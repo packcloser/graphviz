@@ -1400,6 +1400,51 @@ static int a_line_at_its_own_ends(GVC_t *gvc) {
   return 0;
 }
 
+/* The edges with ports between two neighbours in a rank are routed in a
+ * layout of the two nodes alone and copied from it. When that layout loses
+ * an edge, its drawing was read through a null: under wasm, whatever stands
+ * at the bottom of memory, here one piece with no point. The edge must have
+ * no drawing, or a whole one. */
+static int a_copy_lost_between_neighbours(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph { node [shape=plaintext, fixedsize=true, label=\"\"];"
+      " n0 [height=0.5, width=0.27]; n1 [height=1, width=1];"
+      " { rank=same; n0; n1; } n0:ne -> n1:e; }");
+  if (graph == NULL) {
+    fputs("a copy lost between neighbours: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  gvLayout(gvc, graph, "dot");
+  agreseterrors();
+  int found = 0;
+  int wrong = 0;
+  Agnode_t *n0 = agnode(graph, "n0", 0);
+  for (Agedge_t *e = agfstout(graph, n0); e != NULL; e = agnxtout(graph, e)) {
+    found++;
+    if (ED_spl(e) == NULL) {
+      continue;
+    }
+    for (size_t i = 0; i < ED_spl(e)->size; i++) {
+      if (ED_spl(e)->list[i].size < 4) {
+        wrong++;
+      }
+    }
+    if (ED_spl(e)->size == 0) {
+      wrong++;
+    }
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (found != 1 || wrong != 0) {
+    fprintf(stderr,
+            "a copy lost between neighbours: %d edges, %d drawn from nothing\n",
+            found, wrong);
+    return 1;
+  }
+  return 0;
+}
+
 /* Two edges that share a head by samehead at a node with self loops: dot
  * widens such a node to keep room for the loops, and the shared end was set
  * on the outline of the widened node, 19 points off the node itself. Each
@@ -2628,6 +2673,7 @@ int main(void) {
       a_shared_end_in_a_cluster(gvc) != 0 ||
       a_line_drawn_once_with_concentrate(gvc) != 0 ||
       a_line_at_its_own_ends(gvc) != 0 ||
+      a_copy_lost_between_neighbours(gvc) != 0 ||
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||

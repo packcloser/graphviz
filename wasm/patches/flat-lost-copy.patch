@@ -1,0 +1,13 @@
+--- lib/dotgen/dotsplines.c
++++ lib/dotgen/dotsplines.c
+@@ -1336,6 +1336,10 @@
+     auxe = ED_alg(e);
+     if ((auxe == hvye) & !ED_alg(auxe))
+       continue; /* pseudo-edge */
++    /* packcloser: the layout of the two nodes can fail to route an edge, and
++     * says so: the edge is left with no drawing */
++    if (ED_spl(auxe) == NULL)
++      continue;
+     auxbz = ED_spl(auxe)->list;
+     bz = new_spline(e, auxbz->size);
+     bz->sflag = auxbz->sflag;
