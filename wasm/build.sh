@@ -1276,6 +1276,24 @@ edit "${gv}/lib/dotgen/conc.c" \
   's/^    if (!disowned\[i\])$/    if (disowned[i]) { extern void dot_keep_edge(graph_t *g, edge_t *e); dot_keep_edge(g, m->edges[i]); } else/' \
   'dot_keep_edge(g, m->edges\[i\]); } else$' dot_merged_disowned
 
+# allocate_ranks (lib/dotgen/mincross.c) makes a graph's ranks from its
+# lowest to its highest, and dot's clean-up frees them from the lowest to the
+# highest the graph has by then (dot_cleanup_graph, lib/dotgen/dotinit.c). A
+# cluster whose ranks are counted again from its nodes, as concentrate and a
+# rank set that takes one of its nodes have them, ends with fewer, and the
+# ranks outside stayed: 8 bytes a layout of
+# `digraph { pack=16; concentrate=true; subgraph cluster_0 { n0 -> n2; } { rank=same; n2; } n1 -> n1 [label="L"]; }`.
+# The ranks made are noted in a record of the graph's and freed by it.
+edit "${gv}/lib/dotgen/mincross.c" \
+  's/^  free(cn);$/& { int *const made = (int *)((char *)agbindrec(g, "packcloser_ranks", sizeof(Agrec_t) + 2 * sizeof(int), false) + sizeof(Agrec_t)); made[0] = GD_minrank(g); made[1] = GD_maxrank(g); }/' \
+  'made\[1\] = GD_maxrank(g); }$' allocate_ranks
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/^	for (i = GD_minrank(g); i <= GD_maxrank(g); i++)$/	const int *const made = aggetrec(g, "packcloser_ranks", 0) ? (const int *)((char *)aggetrec(g, "packcloser_ranks", 0) + sizeof(Agrec_t)) : NULL; for (i = made \&\& made[0] < GD_minrank(g) ? made[0] : GD_minrank(g); i <= (made ? made[1] : GD_maxrank(g)); i++)/' \
+  'i <= (made ? made\[1\] : GD_maxrank(g)); i++)$' "dot_cleanup_graph's walk of the ranks"
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/^	if (GD_minrank(g) == -1)$/	if (made) agdelrec(g, "packcloser_ranks"); if (GD_minrank(g) == -1)/' \
+  '^	if (made) agdelrec(g, "packcloser_ranks"); if (GD_minrank(g) == -1)$' "dot_cleanup_graph's freeing of the ranks"
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count

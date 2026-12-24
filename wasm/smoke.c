@@ -3328,6 +3328,13 @@ static int dot_leaves_no_block(GVC_t *gvc) {
        " n4 -> n5; n6 -> n5 [constraint=false]; n7 -> n5 [headport=w];"
        " n2 -> n5 [label=\"L\"]; }",
        0},
+      {"digraph { pack=16; concentrate=true; subgraph cluster_0 { n0 -> n4; }"
+       " subgraph cluster_1 { } subgraph cluster_2 { } { rank=same; n4; }"
+       " n3 -> n4; n1 -> n3 [label=\"L\"]; }",
+       0},
+      {"digraph { pack=16; concentrate=true; subgraph cluster_0 { n0 -> n2; }"
+       " { rank=same; n2; } n1 -> n1 [label=\"L\"]; }",
+       0},
       /* more graphs that left a block */
   };
   enum { settle = 5, rounds = 20 };
