@@ -46,6 +46,8 @@
 # over none of the record's fields,
 # to draw the edges between two record nodes that are neighbours in a rank
 # when none of them has a port, whatever the rankdir,
+# to end an edge drawn as a line within a rank on the outline of the node
+# it shares an end at, whatever the rankdir,
 # to draw every edge of three between two nodes in one rank, one of them in
 # a cluster,
 # to free a layout given up under ordering without going through an edge

@@ -1103,6 +1103,22 @@ edit "${gv}/lib/common/shapes.c" \
 apply record-neighbours.patch "${gv}/lib/dotgen/dotsplines.c" 8c2432dd5118711448b3a2187cac960fea9074fddf5430c750e99c5d978bbab1 \
   'packcloser: only the layout of the two nodes, below, cannot take a'
 
+# makeSimpleFlat and makeSimpleFlatLabels (lib/dotgen/dotsplines.c) draw the
+# edges between two nodes of a rank from the left node to the right, and set
+# the left end at the edge's tail port and the right at its head port. For an
+# edge whose tail is the right node the two were crossed, under any rankdir:
+# with splines=line a port, given by name or set by samehead or sametail, was
+# put at the other node, and the edge ended at its own node's centre. Each
+# end takes the port the edge has at that node.
+edit "${gv}/lib/dotgen/dotsplines.c" \
+  's|^  tp = add_pointf(ND_coord(tn), ED_tail_port(e).p);$|  tp = add_pointf(ND_coord(tn), (agtail(e) == tn ? ED_tail_port(e) : ED_head_port(e)).p);|' \
+  '^  tp = add_pointf(ND_coord(tn), (agtail(e) == tn ? ED_tail_port(e) : ED_head_port(e)).p);$' \
+  "the left end of an edge within a rank" 2
+edit "${gv}/lib/dotgen/dotsplines.c" \
+  's|^  hp = add_pointf(ND_coord(hn), ED_head_port(e).p);$|  hp = add_pointf(ND_coord(hn), (aghead(e) == hn ? ED_head_port(e) : ED_tail_port(e)).p);|' \
+  '^  hp = add_pointf(ND_coord(hn), (aghead(e) == hn ? ED_head_port(e) : ED_tail_port(e)).p);$' \
+  "the right end of an edge within a rank" 2
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

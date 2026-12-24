@@ -1201,6 +1201,49 @@ static int a_shared_end_over_no_field(GVC_t *gvc) {
   return 0;
 }
 
+/* Two edges that share a head by samehead, drawn as lines, one of them
+ * within a rank and not between neighbours: under rankdir=LR and RL it ended
+ * at the centre of its head. Under each rankdir it must end within 3 points
+ * of the outline of n1's box, and not inside it. */
+static int a_line_to_a_shared_end_turned(GVC_t *gvc) {
+  static const char *const dirs[] = {"TB", "LR", "BT", "RL"};
+  for (size_t at = 0; at < sizeof(dirs) / sizeof(dirs[0]); at++) {
+    char text[256];
+    snprintf(text, sizeof(text),
+             "digraph { splines=line; rankdir=%s; { rank=same; n0; n2; }"
+             " { rank=min; n0; n1; } n0 -> n1 [samehead=h1]; n0 -> n2;"
+             " n2 -> n1 [samehead=h1]; }",
+             dirs[at]);
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL) {
+      fputs("a line to a shared end: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    int failed = agreseterrors() != 0;
+    Agnode_t *const n1 = agnode(graph, "n1", 0);
+    Agedge_t *const e = agedge(graph, agnode(graph, "n0", 0), n1, NULL, 0);
+    double in = -1000;
+    if (e != NULL && ED_spl(e) != NULL && ED_spl(e)->size == 1) {
+      const bezier bz = ED_spl(e)->list[0];
+      const pointf end = bz.eflag ? bz.ep : bz.list[bz.size - 1];
+      in = fmax(fabs(end.x - ND_coord(n1).x) - ND_xsize(n1) / 2,
+                fabs(end.y - ND_coord(n1).y) - ND_ysize(n1) / 2);
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || fabs(in) > 3) {
+      fprintf(stderr,
+              "a line to a shared end: rankdir=%s, error %d, ends %.1f points"
+              " off the outline of its head\n",
+              dirs[at], failed, in);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* Two edges that share a head by samehead at a node with self loops: dot
  * widens such a node to keep room for the loops, and the shared end was set
  * on the outline of the widened node, 19 points off the node itself. Each
@@ -2425,6 +2468,7 @@ int main(void) {
       a_shared_end_between_neighbours(gvc) != 0 ||
       a_shared_end_over_no_field(gvc) != 0 ||
       an_edge_between_record_neighbours(gvc) != 0 ||
+      a_line_to_a_shared_end_turned(gvc) != 0 ||
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||
