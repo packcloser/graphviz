@@ -871,6 +871,14 @@ apply ortho-coords.patch "${gv}/lib/ortho/maze.c" 8701cadf6508007701a6be022996d7
 apply maze-check.patch "${gv}/lib/ortho/maze.c" daa149bc54b8fbb05bbe8ce7d2753d0cb1aa726cf21a243ed380bc902aeed87d \
   'packcloser: false for a maze with a side that has no cell on one hand'
 
+# fdp takes K, the length it gives a spring, as it is written, and 0 or less
+# as 0: every force is then 0 over 0, no node has a place that is a number,
+# and what removes overlaps afterwards (newpos, lib/neatogen/adjust.c) reads
+# far outside its arrays. K that is no length is the default.
+edit "${gv}/lib/fdpgen/tlayout.c" \
+  's/^  D_K = T_K = late_double(g, agattr_text(g, AGRAPH, "K", NULL), DFLT_K, 0.0);$/& if (T_K <= 0) D_K = T_K = DFLT_K;/' \
+  '^  D_K = T_K = late_double(g, agattr_text(g, AGRAPH, "K", NULL), DFLT_K, 0.0); if (T_K <= 0) D_K = T_K = DFLT_K;$' fdp_initParams
+
 # A graph with a labelled edge is ranked with every edge twice as long and
 # half the rank separation, so that a label has a rank of its own between
 # its edge's ends; dot_rank does it for a graph whose own flag says it has

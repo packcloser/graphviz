@@ -74,6 +74,8 @@
 # whose middle is past what an int holds,
 # to give an edge whose weight is past what an int holds the weight of one
 # that sets none,
+# to get from fdp a place of its own for each node of a graph whose K is 0
+# or less,
 # to free a layout given up under ordering without going through an edge
 # to a node already freed,
 # to free a layout given up under newrank with none of dot's nodes left in

@@ -452,6 +452,46 @@ static int an_integer_past_an_int(GVC_t *gvc) {
   return 0;
 }
 
+/* fdp took a K of 0, or less, for the length of its springs: no node then
+ * had a place that is a number, and removing overlaps read outside its
+ * arrays. Each node has a place, and no two the same. */
+static int fdp_springs_of_no_length(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { K=0; a -> b; b -> c }",
+      "digraph { K=\"-3\"; a -> b; b -> c }",
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    Agraph_t *graph = agmemread(graphs[k]);
+    if (graph == NULL) {
+      fprintf(stderr, "fdp, springs of no length, graph %zu: no graph read\n",
+              k);
+      return 1;
+    }
+    agreseterrors();
+    int bad = gvLayout(gvc, graph, "fdp") != 0 || agreseterrors() != 0;
+    for (Agnode_t *n = agfstnode(graph); !bad && n != NULL;
+         n = agnxtnode(graph, n)) {
+      if (!isfinite(ND_coord(n).x) || !isfinite(ND_coord(n).y)) {
+        bad = 1;
+      }
+      for (Agnode_t *m = agnxtnode(graph, n); m != NULL;
+           m = agnxtnode(graph, m)) {
+        if (ND_coord(n).x == ND_coord(m).x && ND_coord(n).y == ND_coord(m).y) {
+          bad = 1;
+        }
+      }
+    }
+    if (bad) {
+      fprintf(stderr, "fdp, springs of no length, graph %zu: a node has no"
+                      " place of its own\n", k);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
 /* A graph that sets pack is laid out a component at a time, and each is
  * made ready as its turn comes. When one fails, the ones after it never
  * were, and freeing the layout read what dot keeps for an edge in an edge
@@ -3097,6 +3137,7 @@ int main(void) {
       a_rank_regrown_under_a_cluster(gvc) != 0 ||
       a_stub_that_misses_its_cluster(gvc) != 0 ||
       fdp_a_node_named_as_a_cluster(gvc) != 0 ||
+      fdp_springs_of_no_length(gvc) != 0 ||
       xdot_with_a_tail_not_counted(gvc) != 0 ||
       curved_edges_behind_another(gvc) != 0 ||
       curved_edges_from_their_tails(gvc) != 0 ||
