@@ -1230,6 +1230,17 @@ edit "${gv}/lib/dotgen/conc.c" \
   's/^    free(ND_out(m->nodes\[i\]).list);$/& free(ND_flat_out(m->nodes[i]).list); free(ND_flat_in(m->nodes[i]).list); free(ND_other(m->nodes[i]).list);/' \
   'free(ND_other(m->nodes\[i\]).list);$' dot_free_merged
 
+# agclose (lib/cgraph/graph.c) closes the map of internal names, the names
+# cgraph keeps for what its ID discipline does not name (an anonymous
+# subgraph's `%3`), for whatever graph it closes. The map is the root's: a
+# subgraph closed took every entry out of reach, never freed, and the names
+# with them. dot closes subgraphs in each layout of a graph that sets pack
+# (the components, with a copy of each subgraph in them): 32 bytes a layout
+# of `digraph { pack=16; { n3; } }`. The map is closed with the root.
+edit "${gv}/lib/cgraph/graph.c" \
+  's/^    aginternalmapclose(g);$/    if (par == NULL) aginternalmapclose(g);/' \
+  '^    if (par == NULL) aginternalmapclose(g);$' agclose
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count

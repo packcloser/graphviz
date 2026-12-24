@@ -3313,6 +3313,7 @@ static int dot_leaves_no_block(GVC_t *gvc) {
       {"digraph { concentrate=true; ordering=in; n2 -> n3; n5 -> n3;"
        " n2 -> n1 [label=\"L\"]; }",
        0},
+      {"digraph { pack=16; { n3; } }", 0},
       /* more graphs that left a block */
   };
   enum { settle = 5, rounds = 20 };
