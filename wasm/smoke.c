@@ -3317,9 +3317,22 @@ static int dot_leaves_no_block(GVC_t *gvc) {
       {"digraph { ordering=out; subgraph cluster_0 { } n3 -> n2;"
        " n3 -> n2 [tailport=s]; }",
        0},
+      {"digraph { pack=8; a -> b; c -> d; }", 0},
+      {"digraph { pack=16; subgraph cluster_0 { n0; label=\"C0\"; }"
+       " subgraph cluster_1 { n0; } }",
+       0},
+      {"digraph { pack=16; subgraph cluster_0 { n0 -> n1 } subgraph cluster_1"
+       " { n0 -> n1 [label=\"L\"] } a -> b }",
+       0},
+      {"digraph { pack=16; subgraph cluster_0 { n2; } { n1; } n4 -> n6;"
+       " n4 -> n5; n6 -> n5 [constraint=false]; n7 -> n5 [headport=w];"
+       " n2 -> n5 [label=\"L\"]; }",
+       0},
       /* more graphs that left a block */
   };
   enum { settle = 5, rounds = 20 };
+  /* What dot warns of in these graphs is not what is looked at. */
+  const agerrlevel_t said = agseterr(AGMAX);
   for (size_t k = 0; k < sizeof cases / sizeof cases[0]; k++) {
     Agraph_t *graph = agmemread(cases[k].graph);
     if (graph == NULL) {
@@ -3349,6 +3362,7 @@ static int dot_leaves_no_block(GVC_t *gvc) {
     }
     agclose(graph);
   }
+  agseterr(said);
   return 0;
 }
 

@@ -1250,6 +1250,32 @@ edit "${gv}/lib/dotgen/mincross.c" \
   's/^        if (ED_edge_type(e) == FLATORDER)$/        const bool ordering = ED_edge_type(e) == FLATORDER; if (ordering) { free(e->base.data); free(e); } if (ordering)/' \
   'if (ordering) { free(e->base.data); free(e); } if (ordering)$' flat_search
 
+# A graph that sets pack is laid out a component at a time (doDot,
+# lib/dotgen/dotinit.c), and dot's clean-up frees the edges and nodes dot
+# made by walking the node list of the graph it is given: the root, which in
+# a packed graph has none. What dot made for each component stayed for good,
+# some 650 bytes a layout of `digraph { pack=8; a -> b; c -> d; }`. Each
+# component's are noted in the root's record when its layout ends and freed
+# by dot_cleanup; an edge the ranking of a later component frees, left by
+# an earlier one on an edge the two share (cleanup1, lib/dotgen/rank.c), is
+# struck from the record, and an edge concentrate merged away that an edge
+# of the graph still names (dot_merged_disowned, lib/dotgen/conc.c), which
+# was dropped for that later ranking to free, is noted as well. Clusters
+# that share a node make it, and the edges it has in both, part of two
+# components: each component's layout made the node's label, shape and edge
+# lists and the edges' labels anew over the ones before, which are now freed
+# first (renew_shared), and a cluster copied back from two components frees
+# what the first copy gave it (copyCluster). Applied to dotinit.c as every
+# edit above left it.
+apply pack-kept.patch "${gv}/lib/dotgen/dotinit.c" 64b0feee4f27e2710e1b87743348c383b3bdbdf2c90262a2b57db0906043765d \
+  'packcloser_kept'
+edit "${gv}/lib/dotgen/rank.c" \
+  's/^      if (f && ED_to_orig(f) == e) {$/& extern void dot_kept_forget(graph_t *g, edge_t *e); dot_kept_forget(g, f);/' \
+  'dot_kept_forget(g, f);$' cleanup1
+edit "${gv}/lib/dotgen/conc.c" \
+  's/^    if (!disowned\[i\])$/    if (disowned[i]) { extern void dot_keep_edge(graph_t *g, edge_t *e); dot_keep_edge(g, m->edges[i]); } else/' \
+  'dot_keep_edge(g, m->edges\[i\]); } else$' dot_merged_disowned
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count
