@@ -1661,6 +1661,42 @@ static int a_fixed_size_neighbour(GVC_t *gvc) {
   return 0;
 }
 
+/* A fixed-size node with a label too wide for it, and an edge with a port
+ * from its neighbour in the rank: dot said so of the node once for the
+ * graph, and once more for the layout of the two nodes, a graph of its own
+ * named auxg. One message, and none that names auxg. */
+static int messages_heard;
+static int messages_of_auxg;
+static int hear(char *message) {
+  messages_heard++;
+  messages_of_auxg += strstr(message, "auxg") != NULL;
+  return 0;
+}
+static int a_warning_said_once(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph { a [shape=box]; b [shape=box, fixedsize=true, width=0.5,"
+      " height=0.3, label=\"a label much wider than the node\"];"
+      " { rank=same; a; b } a:e -> b; a -> b }");
+  if (graph == NULL) {
+    fputs("a warning said once: no graph read\n", stderr);
+    return 1;
+  }
+  messages_heard = 0;
+  messages_of_auxg = 0;
+  const agusererrf before = agseterrf(hear);
+  gvLayout(gvc, graph, "dot");
+  agseterrf(before);
+  agreseterrors();
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (messages_heard == 0 || messages_of_auxg != 0) {
+    fprintf(stderr, "a warning said once: %d pieces heard, %d of auxg\n",
+            messages_heard, messages_of_auxg);
+    return 1;
+  }
+  return 0;
+}
+
 /* A labelled edge has every rank of its graph doubled. With pack, dot ranked
  * the components singly and positioned and routed them as if doubly, and a
  * flat edge in rank 1 had the rank before the first read for it. The read
@@ -2953,7 +2989,7 @@ int main(void) {
       a_line_drawn_once_with_concentrate(gvc) != 0 ||
       a_line_at_its_own_ends(gvc) != 0 ||
       a_copy_lost_between_neighbours(gvc) != 0 ||
-      a_fixed_size_neighbour(gvc) != 0 ||
+      a_fixed_size_neighbour(gvc) != 0 || a_warning_said_once(gvc) != 0 ||
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||
