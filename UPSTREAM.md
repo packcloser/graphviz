@@ -32,6 +32,7 @@ did; the patch files' comments still say so.
 
 | Change | Where | Why |
 | --- | --- | --- |
+| `late_double` takes a value that is infinite or not a number for no number | `lib/common/utils.c` (one line, `wasm/build.sh`) | `strtod` reads `inf` and `nan`, and the attribute's value went into arithmetic whose result the code that draws an arrow or sizes a polygon asserts is finite: `a -> b [arrowsize=inf]`, `a -> b [penwidth=nan]` and `a [shape=polygon, skew=inf]` each stopped the library. The attribute now has its default ([packcloser/graphviz#178](https://github.com/packcloser/graphviz/issues/178)) |
 | `storeline` passes the number of spans stored so far as the old size | `lib/common/labels.c` (one line, `wasm/build.sh`) | It told `gv_recalloc` that one more span existed than did, so the span about to be filled was never zeroed: a label whose first line is empty freed a garbage layout pointer, which under wasm is an indirect call into nowhere |
 | `gvusershape_file_release` always closes the file | `lib/gvc/gvusershape.c` (one line, `wasm/build.sh`) | Graphviz keeps every image file it sizes open for the life of the process, closing after use only once 50 are open; a host file system pins an open file (Windows will not delete it). `gvusershape_file_access` reopens a closed file |
 | `webp_size` reads each of the three WebP layouts' canvas size from where the format keeps it | `lib/gvc/gvusershape.c` (`wasm/patches/webp-size.patch`) | It read the size from where only a plain lossy WebP keeps it: a lossless or extended one came out tens of thousands to hundreds of millions of points a side |
@@ -319,5 +320,11 @@ stays in it. Every row above is code `dot` is built from, unchanged.
   `digraph { node [shape=plaintext, fixedsize=true, label=""]; n0 [height=0.5, width=0.27]; n1 [height=1, width=1]; { rank=same; n0; n1; } n0:ne -> n1:e; }`
   `dot -Tplain` 16.1.3 writes `Error: lost n0 n1 edge` and stops on a segmentation fault,
   exit 139.
+
+- an attribute that is infinite or not a number
+  ([packcloser/graphviz#178](https://github.com/packcloser/graphviz/issues/178)): `dot`
+  16.1.3 writes `digraph { a -> b [arrowsize=inf] }`, `digraph { a -> b [penwidth=nan] }`
+  and `digraph { a [shape=polygon, skew=inf] }` as xdot and exits 0, where the library
+  stopped at an assertion on each. Why the two differ has not been looked into.
 
 No other row has been tried against `dot`.

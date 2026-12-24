@@ -87,6 +87,15 @@ edit "${gv}/lib/common/labels.c" \
   's/size_t oldsz = lp->u.txt.nspans + 1;/size_t oldsz = lp->u.txt.nspans;/' \
   'size_t oldsz = lp->u.txt.nspans;' storeline
 
+# late_double (lib/common/utils.c) reads a number with strtod, which reads
+# "inf" and "nan" as numbers: an arrowsize, a penwidth or a polygon's skew
+# that is one goes into arithmetic whose result the code that draws an arrow
+# or sizes a polygon asserts is a number, and the library, built with its
+# assertions, stops there. One that is no finite number is no number.
+edit "${gv}/lib/common/utils.c" \
+  's/^  if (p == endp)$/  if (p == endp || !isfinite(rv))/' \
+  '^  if (p == endp || !isfinite(rv))$' late_double
+
 # Graphviz keeps every image file it sizes open for the life of the process;
 # gvusershape_file_release always closes it, and gvusershape_file_access
 # opens it again when anything reads it. The changed line then reads as one

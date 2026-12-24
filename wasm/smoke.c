@@ -367,6 +367,42 @@ static int a_rank_with_no_node(GVC_t *gvc) {
   return 0;
 }
 
+/* An attribute read as a number takes "inf" and "nan" for numbers, and what
+ * draws an arrow or sizes a polygon asserted that what it worked out from
+ * one was finite: the library stopped. Each is laid out and written as if
+ * the attribute were not set. */
+static int a_number_that_is_none(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { a -> b [arrowsize=inf] }",
+      "digraph { a -> b [arrowsize=nan] }",
+      "digraph { a -> b [penwidth=inf] }",
+      "digraph { a -> b [penwidth=nan] }",
+      "digraph { a -> b [penwidth=\"-inf\"] }",
+      "digraph { a [shape=polygon, skew=inf] }",
+      "digraph { a [shape=polygon, distortion=nan] }",
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    Agraph_t *graph = agmemread(graphs[k]);
+    if (graph == NULL) {
+      fprintf(stderr, "a number that is none, graph %zu: no graph read\n", k);
+      return 1;
+    }
+    char *data = NULL;
+    size_t length = 0;
+    agreseterrors();
+    if (gvLayout(gvc, graph, "dot") != 0 ||
+        gvRenderData(gvc, graph, "xdot", &data, &length) != 0 ||
+        agreseterrors() != 0 || length == 0) {
+      fprintf(stderr, "a number that is none, graph %zu: not drawn\n", k);
+      return 1;
+    }
+    gvFreeRenderData(data);
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
 /* A graph that sets pack is laid out a component at a time, and each is
  * made ready as its turn comes. When one fails, the ones after it never
  * were, and freeing the layout read what dot keeps for an edge in an edge
@@ -2997,6 +3033,7 @@ int main(void) {
       flat_edges_with_ports_concentrated(gvc) != 0 ||
       a_node_below_its_cluster(gvc) != 0 ||
       a_cluster_emptied_by_another(gvc) != 0 ||
+      a_number_that_is_none(gvc) != 0 ||
       an_ordering_edge_turned_round(gvc) != 0 ||
       ortho_cells_forgotten(gvc) != 0 ||
       ortho_given_no_node(gvc) != 0 ||

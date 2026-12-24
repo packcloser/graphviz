@@ -68,6 +68,8 @@
 # names, where an edge from another rank ends, whatever the rankdir,
 # to draw every edge of three between two nodes in one rank, one of them in
 # a cluster,
+# to lay out and write a graph with an attribute that is infinite or not a
+# number where a number is read, as if it were not set,
 # to free a layout given up under ordering without going through an edge
 # to a node already freed,
 # to free a layout given up under newrank with none of dot's nodes left in
