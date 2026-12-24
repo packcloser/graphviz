@@ -96,6 +96,21 @@ edit "${gv}/lib/common/utils.c" \
   's/^  if (p == endp)$/  if (p == endp || !isfinite(rv))/' \
   '^  if (p == endp || !isfinite(rv))$' late_double
 
+# xlhdxload (lib/label/xlabels.c) asserts that the middle of what a label is
+# placed for fits an int, and a node whose height is 4294967296 has its
+# middle past one: neato and fdp, which place an edge's label there, stopped.
+# The middle only orders the labels, so one past an int is the int nearest.
+xlabels="${gv}/lib/label/xlabels.c"
+edit "${xlabels}" \
+  's/^    assert(x >= INT_MIN && x <= INT_MAX);$/    const double px = fmax(INT_MIN, fmin(INT_MAX, x));/' \
+  '^    const double px = fmax(INT_MIN, fmin(INT_MAX, x));$' xlhdxload
+edit "${xlabels}" \
+  's/^    assert(y >= INT_MIN && y <= INT_MAX);$/    const double py = fmax(INT_MIN, fmin(INT_MAX, y));/' \
+  '^    const double py = fmax(INT_MIN, fmin(INT_MAX, y));$' xlhdxload
+edit "${xlabels}" \
+  's/^    const point pi = {.x = (int)x, .y = (int)y};$/    const point pi = {.x = (int)px, .y = (int)py};/' \
+  '^    const point pi = {.x = (int)px, .y = (int)py};$' xlhdxload
+
 # Graphviz keeps every image file it sizes open for the life of the process;
 # gvusershape_file_release always closes it, and gvusershape_file_access
 # opens it again when anything reads it. The changed line then reads as one
@@ -1236,8 +1251,15 @@ shared=(
   --target=wasm32-wasip1 -funsigned-char -fno-strict-aliasing
   -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_MMAN -D_WASI_EMULATED_PROCESS_CLOCKS
 )
+# -fno-strict-float-cast-overflow: Graphviz turns coordinates into ints in
+# many places (pack's grid, a polygon's sides, dot's and fdp's positions,
+# ortho's maze), and a size or a position a graph sets can put any of them
+# past an int, which C leaves undefined. With the flag each such conversion
+# is what wasm's own instruction gives: the nearest int, and 0 for what is
+# not a number.
 cflags=(
-  -g0 -Os "${shared[@]}" "--sysroot=${sdk}/share/wasi-sysroot"
+  -g0 -Os -fno-strict-float-cast-overflow "${shared[@]}"
+  "--sysroot=${sdk}/share/wasi-sysroot"
   "-ffile-prefix-map=${gv}=graphviz" "-ffile-prefix-map=${expat}=expat"
   -Wextra -Wno-format-security -Wno-bitwise-instead-of-logical
   -Wno-implicit-function-declaration

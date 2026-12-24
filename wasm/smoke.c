@@ -403,6 +403,30 @@ static int a_number_that_is_none(GVC_t *gvc) {
   return 0;
 }
 
+/* neato and fdp place an edge's label by the middle of the node it is
+ * beside, as ints, and asserted that the middle fitted one: a node four
+ * thousand million inches high stopped the library. Each lays the graph
+ * out. */
+static int a_label_beside_a_node_past_an_int(GVC_t *gvc) {
+  static const char *const engines[] = {"neato", "fdp"};
+  for (size_t k = 0; k < sizeof(engines) / sizeof(engines[0]); k++) {
+    Agraph_t *graph = agmemread(
+        "digraph { n1 [height=4294967296]; n1 -> n0 [label=\"L\"]; }");
+    if (graph == NULL) {
+      fputs("a label beside a node past an int: no graph read\n", stderr);
+      return 1;
+    }
+    if (gvLayout(gvc, graph, engines[k]) != 0) {
+      fprintf(stderr, "a label beside a node past an int: no layout from %s\n",
+              engines[k]);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
 /* A graph that sets pack is laid out a component at a time, and each is
  * made ready as its turn comes. When one fails, the ones after it never
  * were, and freeing the layout read what dot keeps for an edge in an edge
@@ -3034,6 +3058,7 @@ int main(void) {
       a_node_below_its_cluster(gvc) != 0 ||
       a_cluster_emptied_by_another(gvc) != 0 ||
       a_number_that_is_none(gvc) != 0 ||
+      a_label_beside_a_node_past_an_int(gvc) != 0 ||
       an_ordering_edge_turned_round(gvc) != 0 ||
       ortho_cells_forgotten(gvc) != 0 ||
       ortho_given_no_node(gvc) != 0 ||
