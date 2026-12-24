@@ -1182,6 +1182,18 @@ edit "${gv}/lib/dotgen/dotsplines.c" \
 apply record-ends.patch "${gv}/lib/dotgen/dotsplines.c" 33d82ad5699b4aa8afffa5826b367e0f0ba4d5a7ce96e0f0d41019caa64b058b \
   'packcloser: an end an edge of the graph has at a record, given to the'
 
+# The layout make_flat_adj_edges makes of two neighbours in a rank is given
+# rankdir LR or TB, by whether the graph is turned, never BT or RL. The copy
+# of an edge read its port there: under BT and RL a compass point, or a cell
+# of an HTML-like label, was put as under TB and LR, mirrored. Under BT and RL
+# an end is worked out in the graph and handed to the copy, as a record's is;
+# a "_", a side for dot to pick, stays with the copy, which picks the side
+# that faces the other node. An end handed over also marks the copy's node as
+# having a port and takes the order and the corner sides compassPort gives,
+# so that the copies are ordered as when they read their ports themselves.
+apply compass-turned.patch "${gv}/lib/dotgen/dotsplines.c" d121588ca2245a908ede5d082c576086de7a46b17fed89acd78a4cebe6e94b94 \
+  'packcloser: whether the copy of e reads this end'"'"'s port itself, as dot has'
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

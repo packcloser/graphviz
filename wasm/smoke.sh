@@ -63,6 +63,8 @@
 # to draw the edges between two record nodes that are neighbours in a rank
 # when one has a port, and end that one in the field its port names, whatever
 # the rankdir,
+# to end an edge between two neighbours in a rank at the compass point it
+# names, where an edge from another rank ends, whatever the rankdir,
 # to draw every edge of three between two nodes in one rank, one of them in
 # a cluster,
 # to free a layout given up under ordering without going through an edge
