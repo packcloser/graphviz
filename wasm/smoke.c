@@ -367,10 +367,11 @@ static int a_rank_with_no_node(GVC_t *gvc) {
   return 0;
 }
 
-/* An attribute read as a number takes "inf" and "nan" for numbers, and what
- * draws an arrow or sizes a polygon asserted that what it worked out from
- * one was finite: the library stopped. Each is laid out and written as if
- * the attribute were not set. */
+/* Graphviz read "inf", "nan", 1e300 and 1e-300 as the numbers they are, and
+ * an integer of any size, and computed with them: an assertion that a result
+ * was a number stopped the library, or an allocation of that size failed and
+ * it read outside its memory. Each is laid out and written as if the
+ * attribute were not set. */
 static int a_number_that_is_none(GVC_t *gvc) {
   static const char *const graphs[] = {
       "digraph { a -> b [arrowsize=inf] }",
@@ -380,6 +381,11 @@ static int a_number_that_is_none(GVC_t *gvc) {
       "digraph { a -> b [penwidth=\"-inf\"] }",
       "digraph { a [shape=polygon, skew=inf] }",
       "digraph { a [shape=polygon, distortion=nan] }",
+      "digraph { ratio=2147483648; splines=ortho; a -> b }",
+      "digraph { a -> b [arrowsize=\"1e-300\"] }",
+      "digraph { a [fontsize=\"1e300\"]; a -> b }",
+      "digraph { a [peripheries=2147483647] }",
+      "digraph { subgraph cluster_a { a } b -> a [weight=2147483647] }",
   };
   for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
     Agraph_t *graph = agmemread(graphs[k]);
@@ -484,6 +490,45 @@ static int fdp_springs_of_no_length(GVC_t *gvc) {
     if (bad) {
       fprintf(stderr, "fdp, springs of no length, graph %zu: a node has no"
                       " place of its own\n", k);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
+/* What sscanf and atof read, a node's margin, a place, a scale, a ratio:
+ * "inf", "nan" and 1e300 were numbers there too, and neato and fdp asserted
+ * or left the code they say cannot be left. Each graph is laid out, with a
+ * node of a finite size. */
+static int a_margin_that_is_none(GVC_t *gvc) {
+  static const char *const cases[][2] = {
+      {"neato", "digraph { scale=\"1e300\"; a -> b [label=\"L\"] }"},
+      {"neato", "digraph { a [pos=\"inf,inf\"]; a -> b [label=\"L\"] }"},
+      {"fdp", "digraph { ratio=\"1e-300\"; a -> b [label=\"L\"] }"},
+      {"neato", "digraph { splines=polyline; a [margin=inf]; a -> b; a -> b }"},
+      {"neato", "digraph { splines=polyline; a [margin=nan]; a -> b; a -> b }"},
+      {"dot", "digraph { a [margin=inf]; a -> b }"},
+      {"dot", "digraph { a [margin=\"0.1,inf\"]; a -> b }"},
+      {"dot", "digraph { a [shape=record, label=\"x|y\", margin=inf]; a -> b }"},
+  };
+  for (size_t k = 0; k < sizeof(cases) / sizeof(cases[0]); k++) {
+    Agraph_t *graph = agmemread(cases[k][1]);
+    if (graph == NULL) {
+      fprintf(stderr, "a margin that is none, graph %zu: no graph read\n", k);
+      return 1;
+    }
+    /* neato may refuse a place it cannot read, and says so: that is an
+     * answer. What it lays out has a node of a size. */
+    const agerrlevel_t said = agseterr(AGMAX);
+    const int refused = gvLayout(gvc, graph, cases[k][0]) != 0;
+    agseterr(said);
+    const Agnode_t *a = agfstnode(graph);
+    if (!refused && (!isfinite(ND_width(a)) || !isfinite(ND_height(a)) ||
+                     ND_width(a) > 10 || ND_height(a) > 10)) {
+      fprintf(stderr, "a margin that is none, graph %zu: a node of no size\n",
+              k);
       return 1;
     }
     gvFreeLayout(gvc, graph);
@@ -3123,6 +3168,7 @@ int main(void) {
       a_node_below_its_cluster(gvc) != 0 ||
       a_cluster_emptied_by_another(gvc) != 0 ||
       a_number_that_is_none(gvc) != 0 ||
+      a_margin_that_is_none(gvc) != 0 ||
       a_label_beside_a_node_past_an_int(gvc) != 0 ||
       an_integer_past_an_int(gvc) != 0 ||
       an_ordering_edge_turned_round(gvc) != 0 ||

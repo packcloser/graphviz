@@ -87,15 +87,6 @@ edit "${gv}/lib/common/labels.c" \
   's/size_t oldsz = lp->u.txt.nspans + 1;/size_t oldsz = lp->u.txt.nspans;/' \
   'size_t oldsz = lp->u.txt.nspans;' storeline
 
-# late_double (lib/common/utils.c) reads a number with strtod, which reads
-# "inf" and "nan" as numbers: an arrowsize, a penwidth or a polygon's skew
-# that is one goes into arithmetic whose result the code that draws an arrow
-# or sizes a polygon asserts is a number, and the library, built with its
-# assertions, stops there. One that is no finite number is no number.
-edit "${gv}/lib/common/utils.c" \
-  's/^  if (p == endp)$/  if (p == endp || !isfinite(rv))/' \
-  '^  if (p == endp || !isfinite(rv))$' late_double
-
 # late_int (lib/common/utils.c) reads an integer into a long and takes one
 # past INT_MAX for unset. wasm32's long is an int: strtol stops at INT_MAX,
 # the test never holds, and a weight of 4294967296 is 2147483647 where
@@ -104,6 +95,13 @@ edit "${gv}/lib/common/utils.c" \
 edit "${gv}/lib/common/utils.c" \
   's/^  long rv = strtol(p, &endp, 10);$/  long long rv = strtoll(p, \&endp, 10);/' \
   '^  long long rv = strtoll(p, &endp, 10);$' late_int
+
+# late_int then takes an integer past a million for unset, where it took
+# one past INT_MAX: a node of 2147483647 peripheries, or an edge of that
+# weight in a cluster, sent the library to read outside what it allocated.
+edit "${gv}/lib/common/utils.c" \
+  's/^  if (p == endp || rv > INT_MAX)$/  if (p == endp || rv > 1000000)/' \
+  '^  if (p == endp || rv > 1000000)$' late_int
 
 # xlhdxload (lib/label/xlabels.c) asserts that the middle of what a label is
 # placed for fits an int, and a node whose height is 4294967296 has its
@@ -1268,6 +1266,10 @@ shared=(
   --target=wasm32-wasip1 -funsigned-char -fno-strict-aliasing
   -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_MMAN -D_WASI_EMULATED_PROCESS_CLOCKS
 )
+# strtod, atof and sscanf are compiled as the three functions of numbers.c,
+# which take a value no drawing has (infinite, not a number, past a million,
+# or nearer 0 than 1e-100) for text that is no number. Graphviz
+# reads numbers in some sixty places and computes with what it gets.
 # -fno-strict-float-cast-overflow: Graphviz turns coordinates into ints in
 # many places (pack's grid, a polygon's sides, dot's and fdp's positions,
 # ortho's maze), and a size or a position a graph sets can put any of them
@@ -1276,6 +1278,7 @@ shared=(
 # not a number.
 cflags=(
   -g0 -Os -fno-strict-float-cast-overflow "${shared[@]}"
+  -Dstrtod=gv_strtod -Datof=gv_atof -Dsscanf=gv_sscanf
   "--sysroot=${sdk}/share/wasi-sysroot"
   "-ffile-prefix-map=${gv}=graphviz" "-ffile-prefix-map=${expat}=expat"
   -Wextra -Wno-format-security -Wno-bitwise-instead-of-logical
@@ -1307,6 +1310,7 @@ for dir in "${libs[@]}"; do
   done
 done
 spawn "${sdk}/bin/clang" "${cflags[@]}" -c "${gv}/lib/sfio/Sfio_f/_sfslen.c" -o "${work}/lib-sfio-f-_sfslen.o"
+spawn "${sdk}/bin/clang" "${cflags[@]}" -Ustrtod -Uatof -Usscanf -c "${here}/numbers.c" -o "${work}/packcloser-numbers.o"
 for name in "${neatogen[@]}"; do
   spawn "${sdk}/bin/clang" "${cflags[@]}" -c "${gv}/lib/neatogen/${name}.c" -o "${work}/lib-neatogen-${name}.o"
 done

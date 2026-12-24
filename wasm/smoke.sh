@@ -68,14 +68,17 @@
 # names, where an edge from another rank ends, whatever the rankdir,
 # to draw every edge of three between two nodes in one rank, one of them in
 # a cluster,
-# to lay out and write a graph with an attribute that is infinite or not a
-# number where a number is read, as if it were not set,
+# to lay out and write a graph with an attribute that is infinite, not a
+# number, or larger or smaller than any drawing has, where a number is read,
+# as if it were not set,
 # to get a layout from neato and from fdp for a labelled edge at a node
 # whose middle is past what an int holds,
 # to give an edge whose weight is past what an int holds the weight of one
 # that sets none,
 # to get from fdp a place of its own for each node of a graph whose K is 0
 # or less,
+# to lay out under neato and fdp a graph whose margin, place, scale or ratio
+# is no number a drawing has,
 # to free a layout given up under ordering without going through an edge
 # to a node already freed,
 # to free a layout given up under newrank with none of dot's nodes left in
