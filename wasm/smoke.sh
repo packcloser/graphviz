@@ -80,6 +80,8 @@
 # to lay out under neato and fdp a graph whose margin, place, scale or ratio
 # is no number a drawing has,
 # to draw under fdp and neato each polyline between two nodes that touch,
+# to lay out under neato, fdp and sfdp a graph whose count of dimensions is
+# past what they keep it in, and under neato one whose maxiter is below 0,
 # to free a layout given up under ordering without going through an edge
 # to a node already freed,
 # to free a layout given up under newrank with none of dot's nodes left in

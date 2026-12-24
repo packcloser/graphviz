@@ -582,6 +582,44 @@ static int a_polyline_between_nodes_that_touch(GVC_t *gvc) {
   return 0;
 }
 
+/* neato, fdp and sfdp stored a count of dimensions past what an unsigned
+ * short holds as 0 and laid out in arrays of no dimension; neato took a
+ * maxiter below 0 for a reason to lay nothing out, every node on one point.
+ * Each graph is laid out, its two nodes apart. */
+static int a_count_that_is_none(GVC_t *gvc) {
+  static const char *const cases[][2] = {
+      {"neato", "digraph { dimen=65536; a -> b }"},
+      {"neato", "digraph { dim=65536; a -> b }"},
+      {"fdp", "digraph { dim=65536; a -> b }"},
+      {"sfdp", "digraph { dim=65536; a -> b }"},
+      {"neato", "digraph { maxiter=\"-1\"; a -> b }"},
+  };
+  for (size_t k = 0; k < sizeof(cases) / sizeof(cases[0]); k++) {
+    Agraph_t *graph = agmemread(cases[k][1]);
+    if (graph == NULL) {
+      fprintf(stderr, "a count that is none, graph %zu: no graph read\n", k);
+      return 1;
+    }
+    agreseterrors();
+    int bad = gvLayout(gvc, graph, cases[k][0]) != 0 || agreseterrors() != 0;
+    const Agnode_t *a = agfstnode(graph);
+    const Agnode_t *b = agnxtnode(graph, agfstnode(graph));
+    if (!bad && (!isfinite(ND_coord(a).x) || !isfinite(ND_coord(b).y) ||
+                 hypot(ND_coord(a).x - ND_coord(b).x,
+                       ND_coord(a).y - ND_coord(b).y) < 10)) {
+      bad = 1;
+    }
+    if (bad) {
+      fprintf(stderr, "a count that is none, graph %zu: no layout, or the two"
+                      " nodes on one point\n", k);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
 /* A graph that sets pack is laid out a component at a time, and each is
  * made ready as its turn comes. When one fails, the ones after it never
  * were, and freeing the layout read what dot keeps for an edge in an edge
@@ -3229,6 +3267,7 @@ int main(void) {
       a_stub_that_misses_its_cluster(gvc) != 0 ||
       fdp_a_node_named_as_a_cluster(gvc) != 0 ||
       fdp_springs_of_no_length(gvc) != 0 ||
+      a_count_that_is_none(gvc) != 0 ||
       a_polyline_between_nodes_that_touch(gvc) != 0 ||
       xdot_with_a_tail_not_counted(gvc) != 0 ||
       curved_edges_behind_another(gvc) != 0 ||

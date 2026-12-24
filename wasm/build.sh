@@ -880,6 +880,27 @@ edit "${gv}/lib/common/splines.c" \
   's/^  arrow_clip(fe, hn, ps, &start, &end, newspl, info);$/  if (start > end) start = end; arrow_clip(fe, hn, ps, \&start, \&end, newspl, info);/' \
   '^  if (start > end) start = end; arrow_clip(fe, hn, ps, &start, &end, newspl, info);$' clip_and_install
 
+# neato, fdp and sfdp keep the number of dimensions they lay out in as an
+# unsigned short, and bound it by ten only once it is stored: a dim or dimen
+# of 65536 is 0 there, and the layout reads and writes outside arrays made
+# for no dimension. It is bounded before it is stored.
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  's/^\([[:space:]]*\)GD_ndim(agroot(g)) = \(late_int(.*)\);$/\1GD_ndim(agroot(g)) = MIN(\2, MAXDIM);/' \
+  '^[[:space:]]*GD_ndim(agroot(g)) = MIN(late_int(.*), MAXDIM);$' neato_init_graph
+edit "${gv}/lib/sfdpgen/sfdpinit.c" \
+  's/^\([[:space:]]*\)GD_ndim(agroot(g)) = \(late_int(.*)\);$/\1GD_ndim(agroot(g)) = MIN(\2, MAXDIM);/' \
+  '^[[:space:]]*GD_ndim(agroot(g)) = MIN(late_int(.*), MAXDIM);$' sfdp_init_graph
+edit "${gv}/lib/fdpgen/layout.c" \
+  's/^\([[:space:]]*\)GD_ndim(agroot(g)) = \(late_int(.*)\);$/\1GD_ndim(agroot(g)) = MIN(\2, MAXDIM);/' \
+  '^[[:space:]]*GD_ndim(agroot(g)) = MIN(late_int(.*), MAXDIM);$' fdp_init_graph
+
+# neato takes a maxiter below 0 as it is written and then lays nothing out:
+# every node stays where it started, on one point, for what draws the edges.
+# A maxiter below 0 is not set.
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  's/^    if ((str = agget(g, "maxiter")))$/    if ((str = agget(g, "maxiter")) \&\& atoi(str) >= 0)/' \
+  '^    if ((str = agget(g, "maxiter")) && atoi(str) >= 0)$' neatoLayout
+
 # fdp takes K, the length it gives a spring, as it is written, and 0 or less
 # as 0: every force is then 0 over 0, no node has a place that is a number,
 # and what removes overlaps afterwards (newpos, lib/neatogen/adjust.c) reads
