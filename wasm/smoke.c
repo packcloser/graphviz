@@ -1937,6 +1937,55 @@ static int a_flat_edge_with_a_port_from_its_tail(GVC_t *gvc) {
   return 0;
 }
 
+/* An edge between two record nodes that are neighbours in a rank, no edge
+ * between the two having a port, plain and labelled, under each rankdir: none
+ * was drawn. Each must run
+ * from the outline of its tail to the outline of its head, within 3 points,
+ * with no error. */
+static int an_edge_between_record_neighbours(GVC_t *gvc) {
+  static const char *const dirs[] = {"TB", "LR", "BT", "RL"};
+  static const char *const kinds[] = {"a -> b", "a -> b [label=x]"};
+  for (size_t at = 0; at < 8; at++) {
+    char text[256];
+    snprintf(text, sizeof(text),
+             "digraph { rankdir=%s; node [shape=record];"
+             " b [label=\"<f0> x|<f1> y|<f2> z\"]; { rank=same; a; b } %s }",
+             dirs[at / 2], kinds[at % 2]);
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL) {
+      fputs("record neighbours: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    gvLayout(gvc, graph, "dot");
+    int failed = agreseterrors() != 0;
+    Agnode_t *const ends[2] = {agnode(graph, "a", 0), agnode(graph, "b", 0)};
+    Agedge_t *const e = agfstout(graph, ends[0]);
+    double off[2] = {1000, 1000};
+    if (e != NULL && ED_spl(e) != NULL && ED_spl(e)->size == 1) {
+      const bezier bz = ED_spl(e)->list[0];
+      const pointf at_end[2] = {bz.sflag ? bz.sp : bz.list[0],
+                                bz.eflag ? bz.ep : bz.list[bz.size - 1]};
+      for (int k = 0; k < 2; k++) {
+        off[k] = fmax(fabs(at_end[k].x - ND_coord(ends[k]).x) -
+                          ND_xsize(ends[k]) / 2,
+                      fabs(at_end[k].y - ND_coord(ends[k]).y) -
+                          ND_ysize(ends[k]) / 2);
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (failed || fabs(off[0]) > 3 || fabs(off[1]) > 3) {
+      fprintf(stderr,
+              "record neighbours: rankdir=%s, %s, error %d, starts %.1f and"
+              " ends %.1f points off its nodes' outlines\n",
+              dirs[at / 2], kinds[at % 2], failed, off[0], off[1]);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* Three edges between two nodes of one rank, the first in a cluster, and
  * the other end one the cluster's edges are not gone through from: a node
  * in no cluster, or one dot took out of its cluster. dot marked the third
@@ -2375,6 +2424,7 @@ int main(void) {
       a_shared_end_at_a_node_with_loops(gvc) != 0 ||
       a_shared_end_between_neighbours(gvc) != 0 ||
       a_shared_end_over_no_field(gvc) != 0 ||
+      an_edge_between_record_neighbours(gvc) != 0 ||
       no_cluster_over_a_cluster(gvc) != 0 ||
       a_component_with_no_node(gvc) != 0 || a_rank_with_no_node(gvc) != 0 ||
       a_node_in_two_components(gvc) != 0 ||
