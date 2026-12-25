@@ -4189,6 +4189,29 @@ static int a_failed_nop_leaves_inches(GVC_t *gvc) {
   return 0;
 }
 
+/* twopi with a root that names no node, in a graph of one node: the centre
+ * it answered with was null, and its name was read. The root is the node. */
+static int twopi_root_that_is_no_node(GVC_t *gvc) {
+  Agraph_t *graph = agmemread("graph { root=x; a; }");
+  if (graph == NULL) {
+    fputs("twopi, a root that is no node: no graph read\n", stderr);
+    return 1;
+  }
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int refused = gvLayout(gvc, graph, "twopi") != 0;
+  agreseterrors();
+  agseterr(said);
+  const char *root = agget(graph, "root");
+  if (refused || root == NULL || strcmp(root, "a") != 0) {
+    fprintf(stderr, "twopi, a root that is no node: root is %s\n",
+            root != NULL ? root : "not set");
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4279,7 +4302,8 @@ int main(void) {
       a_place_that_is_no_number_is_no_layout(gvc) != 0 ||
       weights_that_sum_past_an_int(gvc) != 0 ||
       parallel_weights_past_an_int(gvc) != 0 ||
-      a_failed_nop_leaves_inches(gvc) != 0) {
+      a_failed_nop_leaves_inches(gvc) != 0 ||
+      twopi_root_that_is_no_node(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

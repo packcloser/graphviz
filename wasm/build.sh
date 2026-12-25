@@ -1753,6 +1753,14 @@ edit "${gv}/lib/neatogen/neatoinit.c" \
   '/as required by the -n flag/,/return;/s/^	    return;$/	    PSinputscale = save_scale; return;/' \
   '^	    PSinputscale = save_scale; return;$' "neato_layout's failed -n"
 
+# twopi's circleLayout (lib/twopigen/circle.c) answers with the node at the
+# centre, and for a graph of one node with what it was given, which is null
+# when no root was named or the name is no node's: twopi_layout then took
+# the name of no node, a read of address 0. The one node is the centre.
+edit "${gv}/lib/twopigen/circle.c" \
+  '/^    if (agnnodes(sg) == 1) {$/,/^    }$/s/^	return center;$/	return agfstnode(sg);/' \
+  '^	return agfstnode(sg);$' "circleLayout's one node"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

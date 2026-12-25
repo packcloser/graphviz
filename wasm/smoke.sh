@@ -112,6 +112,7 @@
 # to get an error from dot for edge weights that sum past an int,
 # and to draw parallel edges whose weights do,
 # to read places in inches after a neato -n layout that failed,
+# to lay out under twopi one node with a root that names none,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -233,4 +234,5 @@ echo "neato: a layout that leaves a node at a place that is no number fails with
 echo "the dot engine: edge weights that sum past an int across a cut fail the layout with an error"
 echo "the dot engine: parallel edges whose weights sum past an int are drawn"
 echo "neato: places are read in inches after a -n layout that failed"
+echo "twopi: a graph of one node whose root names no node is laid out"
 echo "the dot engine: 5 nodes laid out"
