@@ -2076,6 +2076,31 @@ edit "${gv}/lib/osage/osageinit.c" \
   's/^	const pointf p = pts\[i\];$/	const pointf p = pts ? pts[i] : (pointf){0};/' \
   '^	const pointf p = pts ? pts\[i\] : (pointf){0};$' "osage's places"
 
+# neato's mode=KK makes its tables with new_array (lib/neatogen/stuff.c),
+# a list of rows over one block, and free_array frees the first row, which
+# is that block, then the list. For a graph with no node the list has no
+# row: none is set, and free_array frees whatever lies past the end of the
+# empty list, 0 in a fresh instance and anything in a used one. The list
+# always has room for a first row, and it is set to the block.
+edit "${gv}/lib/neatogen/stuff.c" \
+  's/^    double \*\*rv = gv_calloc(m, sizeof(double\*));$/    double **rv = gv_calloc(m > 0 ? (size_t)m : 1, sizeof(double*));/' \
+  '^    double \*\*rv = gv_calloc(m > 0 ? (size_t)m : 1, sizeof(double\*));$' "new_array's list of rows"
+edit "${gv}/lib/neatogen/stuff.c" \
+  's/^    double \*mem = gv_calloc(m \* n, sizeof(double));$/& rv[0] = mem;/' \
+  '^    double \*mem = gv_calloc(m \* n, sizeof(double)); rv\[0\] = mem;$' "new_array's block"
+
+# neato with mode=KK or mode=sgd keeps its node list and, for KK, four
+# tables on the graph it lays out. With packing on (pack or packmode given,
+# and for every mode but KK with neither) and one component or no node, that
+# graph is the root itself (neato_layout, lib/neatogen/neatoinit.c), but the
+# clean-up there frees the tables of the component subgraphs only, and
+# neato_cleanup_graph frees the root's only when packing is off: 14 blocks
+# for two nodes stay behind each layout (upstream leaks the same). The
+# root's are freed with the components' when the root was the one laid out.
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  's|^	    /\* cleanup and remove component subgraphs \*/$|& if (n_cc <= 1) { free_scan_graph(g); GD_neato_nlist(g) = NULL; GD_dist(g) = NULL; GD_spring(g) = NULL; GD_sum_t(g) = NULL; }|' \
+  '^	    /\* cleanup and remove component subgraphs \*/ if (n_cc <= 1) { free_scan_graph(g); GD_neato_nlist(g) = NULL; GD_dist(g) = NULL; GD_spring(g) = NULL; GD_sum_t(g) = NULL; }$' "neato_layout's clean-up"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
