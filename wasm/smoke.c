@@ -4145,6 +4145,50 @@ static int parallel_weights_past_an_int(GVC_t *gvc) {
   return 0;
 }
 
+/* A neato -n layout that fails for a node with no place left places read in
+ * points: the next graph's two nodes, pinned 72 inches apart, landed 1 inch
+ * apart. */
+static int a_failed_nop_leaves_inches(GVC_t *gvc) {
+  extern int Nop;
+  Agraph_t *graph = agmemread("graph { a [pos=\"10,10\"]; b; a -- b; }");
+  if (graph == NULL) {
+    fputs("a failed neato -n: no graph read\n", stderr);
+    return 1;
+  }
+  const agerrlevel_t said = agseterr(AGMAX);
+  Nop = 2;
+  gvLayout(gvc, graph, "neato");
+  Nop = 0;
+  const int errors = agreseterrors();
+  agseterr(said);
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (errors == 0) {
+    fputs("a failed neato -n: it did not fail\n", stderr);
+    return 1;
+  }
+  graph = agmemread("graph { a [pos=\"72,0!\"]; b [pos=\"0,0!\"]; a -- b; }");
+  if (graph == NULL) {
+    fputs("a failed neato -n: no second graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  if (gvLayout(gvc, graph, "neato") != 0 || agreseterrors() != 0) {
+    fputs("a failed neato -n: no layout after it\n", stderr);
+    return 1;
+  }
+  const Agnode_t *a = agnode(graph, "a", 0);
+  const Agnode_t *b = agnode(graph, "b", 0);
+  const double apart = ND_coord(a).x - ND_coord(b).x;
+  if (apart < 72 * 72 - 1 || apart > 72 * 72 + 1) {
+    fprintf(stderr, "a failed neato -n: 72 inches read as %g points\n", apart);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4234,7 +4278,8 @@ int main(void) {
       an_arrowhead_too_small_to_draw(gvc) != 0 ||
       a_place_that_is_no_number_is_no_layout(gvc) != 0 ||
       weights_that_sum_past_an_int(gvc) != 0 ||
-      parallel_weights_past_an_int(gvc) != 0) {
+      parallel_weights_past_an_int(gvc) != 0 ||
+      a_failed_nop_leaves_inches(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

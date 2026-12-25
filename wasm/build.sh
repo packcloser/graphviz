@@ -1744,6 +1744,15 @@ edit "${gv}/lib/dotgen/mincross.c" \
   's|^  if (INT_MAX / t < ED_weight(e)) {$|  if (INT_MAX / t < ED_weight(e)) { ED_weight(e) = INT_MAX; return; } if (false) {|' \
   '^  if (INT_MAX / t < ED_weight(e)) { ED_weight(e) = INT_MAX; return; } if (false) {$' virtual_weight
 
+# neato_layout (lib/neatogen/neatoinit.c) reads places in points for a graph
+# laid out already (neato -n): it sets PSinputscale to 72, and puts it back
+# when it is done. When a node has no place it returns before that, and
+# every later layout of the instance read its places in points, where they
+# are in inches. It is put back there too.
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  '/as required by the -n flag/,/return;/s/^	    return;$/	    PSinputscale = save_scale; return;/' \
+  '^	    PSinputscale = save_scale; return;$' "neato_layout's failed -n"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
