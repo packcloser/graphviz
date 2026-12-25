@@ -1629,6 +1629,267 @@ edit "${gv}/lib/dotgen/dotsplines.c" \
   's/^  dot_init_node_edge(auxg);$/  { const agerrlevel_t said = agseterr(AGMAX); dot_init_node_edge(auxg); agseterr(said); }/' \
   '^  { const agerrlevel_t said = agseterr(AGMAX); dot_init_node_edge(auxg); agseterr(said); }$' make_flat_adj_edges
 
+# neato's mode=sgd (lib/neatogen/sgd.c) counts the terms it will make, one
+# for each pair of a node that is not pinned and another, and asserts that it
+# made as many. It makes one only for a pair with a path between them: a graph
+# in more than one piece, with a pinned node, makes fewer, and the assertion
+# stopped the instance. The terms made are the count.
+edit "${gv}/lib/neatogen/sgd.c" \
+  's/^  assert(offset == n_terms);$/  n_terms = offset;/' \
+  '^  n_terms = offset;$' "sgd's count of its terms"
+
+# sgd moves two nodes along the line between them, by a share of how far
+# apart they are over that distance: for two nodes at one place that is 0 over
+# 0, and both got places that are no numbers, then every edge at them. Two
+# nodes at one place are moved apart along x.
+edit "${gv}/lib/neatogen/sgd.c" \
+  's|^      const double r = (mu \* (mag - terms\[ij\]\.d)) / (2 \* mag);$|      const double r = mag == 0 ? 0 : (mu * (mag - terms[ij].d)) / (2 * mag);|' \
+  '^      const double r = mag == 0 ? 0 : (mu \* (mag - terms\[ij\]\.d)) / (2 \* mag);$' "sgd's step for a pair"
+edit "${gv}/lib/neatogen/sgd.c" \
+  's|^      const double r_x = r \* dx;$|      const double r_x = mag == 0 ? -mu * terms[ij].d / 2 : r * dx;|' \
+  '^      const double r_x = mag == 0 ? -mu \* terms\[ij\]\.d / 2 : r \* dx;$' "sgd's step along x"
+
+# fdp's splines=compound (lib/fdpgen/clusteredges.c) routes an edge round the
+# clusters between its ends, and takes the first of them from a list that is
+# empty when there is none: an assertion, for any edge of a graph with no
+# cluster. No first of an empty list is asked for; the edge is routed round
+# nothing.
+edit "${gv}/lib/fdpgen/clusteredges.c" \
+  's/LIST_FRONT(&objl)/(LIST_IS_EMPTY(\&objl) ? NULL : LIST_FRONT(\&objl))/g' \
+  '(LIST_IS_EMPTY(&objl) ? NULL : LIST_FRONT(&objl))' "compoundEdges' obstacles" 3
+
+# A crow's width and the width of its shaft are worked out over arrowsize
+# (arrow_type_crow0, lib/common/arrows.c): with arrowsize=0 that is over 0,
+# and a vee, which is a crow turned round, was written with points that are
+# "nan". With no size there is nothing to widen.
+edit "${gv}/lib/common/arrows.c" \
+  's/^    if (penwidth > 4 \* arrowsize && (flag & ARR_MOD_INV))$/    if (arrowsize != 0 \&\& penwidth > 4 * arrowsize \&\& (flag \& ARR_MOD_INV))/' \
+  '^    if (arrowsize != 0 && penwidth > 4 \* arrowsize && (flag & ARR_MOD_INV))$' "a crow's width"
+edit "${gv}/lib/common/arrows.c" \
+  's/^    if (penwidth > 1 && (flag & ARR_MOD_INV))$/    if (arrowsize != 0 \&\& penwidth > 1 \&\& (flag \& ARR_MOD_INV))/' \
+  '^    if (arrowsize != 0 && penwidth > 1 && (flag & ARR_MOD_INV))$' "a crow's shaft"
+
+# An arrowhead's size is arrowsize times a length, and its shape is worked
+# out from points that far apart: for an arrowsize too small to tell two such
+# points apart the shape has no width, or an angle that is none, and two
+# assertions of lib/common/arrows.c stopped the instance (1e-15 with a crow,
+# 1e-33 with a triangle). An arrowsize below a ten-thousandth is 0, which is
+# no arrowhead: it is one too small to see.
+edit "${gv}/lib/common/arrows.c" \
+  's/^    const double arrowsize = late_double(e, E_arrowsz, 1\.0, 0\.0);$/    const double arrowsize = late_double(e, E_arrowsz, 1.0, 0.0) < 1e-4 ? 0 : late_double(e, E_arrowsz, 1.0, 0.0);/' \
+  '^    const double arrowsize = late_double(e, E_arrowsz, 1\.0, 0\.0) < 1e-4 ? 0 : late_double(e, E_arrowsz, 1\.0, 0\.0);$' "arrowEndClip's arrowsize"
+edit "${gv}/lib/common/emit.c" \
+  's/^    arrowsize = late_double(e, E_arrowsz, 1\.0, 0\.0);$/    arrowsize = late_double(e, E_arrowsz, 1.0, 0.0) < 1e-4 ? 0 : late_double(e, E_arrowsz, 1.0, 0.0);/' \
+  '^    arrowsize = late_double(e, E_arrowsz, 1\.0, 0\.0) < 1e-4 ? 0 : late_double(e, E_arrowsz, 1\.0, 0\.0);$' "emit_edge_graphics' arrowsize"
+
+# neato's layout can leave a node at a place that is no number: for places
+# and a length near the largest it takes, the solver's numbers pass what a
+# double holds. Upstream writes "nan" for such a node and its edges, and
+# with a label there the label placer (lib/label) stops on an assertion or
+# in code it says is never reached. gv_postprocess (lib/common/postproc.c)
+# looks at every node's place and every point of every edge before it places
+# labels: with one that is no number it says so, places none, and the layout
+# has failed, as a layout dot gave up has.
+edit "${gv}/lib/common/postproc.c" \
+  's/^void gv_postprocess(Agraph_t \*g, int allowTranslation) {$/static bool packcloser_places(Agraph_t *g) { for (node_t *n = agfstnode(g); n; n = agnxtnode(g, n)) { if (!isfinite(ND_coord(n).x) || !isfinite(ND_coord(n).y)) return false; for (edge_t *e = agfstout(g, n); e; e = agnxtout(g, e)) { if (!ED_spl(e)) continue; for (size_t i = 0; i < ED_spl(e)->size; i++) for (size_t j = 0; j < ED_spl(e)->list[i].size; j++) if (!isfinite(ED_spl(e)->list[i].list[j].x) || !isfinite(ED_spl(e)->list[i].list[j].y)) return false; } } return true; } &/' \
+  '^static bool packcloser_places(Agraph_t \*g) { .* return true; } void gv_postprocess(Agraph_t \*g, int allowTranslation) {$' gv_postprocess
+edit "${gv}/lib/common/postproc.c" \
+  's/^  addXLabels(g);$/  if (packcloser_places(g)) addXLabels(g); else { extern int packcloser_layout_failed; if (!packcloser_layout_failed) agerrorf("a node or an edge has a place that is no number\\n"); packcloser_layout_failed = 1; }/' \
+  '^  if (packcloser_places(g)) addXLabels(g); else { extern int packcloser_layout_failed; if (!packcloser_layout_failed) agerrorf("a node or an edge has a place that is no number\\n"); packcloser_layout_failed = 1; }$' "gv_postprocess' labels"
+
+# Network simplex (lib/common/ns.c) keeps, for an edge of its tree, the sum
+# of the weights of the edges that cross the cut it makes, in an int. x_cutval
+# checks the sum as it adds and, when it passes an int, says "overflow when
+# computing edge weight sum" and exits: under wasm the instance stops. x_val
+# and treeupdate add to the same sums and check nothing. The edits make every
+# one of the sums in 64 bits (packcloser_sum): past an int it reports that
+# error once and the layout has failed; leave_edge then finds no edge to
+# take out, so the ranking ends as the feasible one it had, and gvLayout
+# returns -1. Applied to ns.c as the patch above left it.
+edit "${gv}/lib/common/ns.c" \
+  's/^static int x_val(edge_t \*e, node_t \*v, int dir);$/static int packcloser_sum(long long wide) { extern int packcloser_layout_failed; if (wide > INT_MAX || wide < -INT_MAX) { if (!packcloser_layout_failed) agerrorf("overflow when computing edge weight sum\\n"); packcloser_layout_failed = 1; return 0; } return (int)wide; } &/' \
+  '^static int packcloser_sum(long long wide) { .* return (int)wide; } static int x_val(edge_t \*e, node_t \*v, int dir);$' "ns.c's declaration of x_val"
+edit "${gv}/lib/common/ns.c" \
+  's/^    if (sadd_overflow(sum, x_val(e, v, dir), &sum)) {$/    if ((sum = packcloser_sum((long long)sum + x_val(e, v, dir))), false) {/' \
+  '^    if ((sum = packcloser_sum((long long)sum + x_val(e, v, dir))), false) {$' "x_cutval's sums" 2
+edit "${gv}/lib/common/ns.c" \
+  's/^    rv -= ED_weight(e);$/    rv = packcloser_sum((long long)rv - ED_weight(e));/' \
+  '^    rv = packcloser_sum((long long)rv - ED_weight(e));$' "x_val's difference"
+edit "${gv}/lib/common/ns.c" \
+  's/^      ED_cutvalue(e) \([-+]\)= cutvalue;$/      ED_cutvalue(e) = packcloser_sum((long long)ED_cutvalue(e) \1 cutvalue);/' \
+  '^      ED_cutvalue(e) = packcloser_sum((long long)ED_cutvalue(e) [-+] cutvalue);$' "treeupdate's sums" 2
+edit "${gv}/lib/common/ns.c" \
+  's/^static edge_t \*leave_edge(network_simplex_ctx_t \*ctx) {$/& extern int packcloser_layout_failed; if (packcloser_layout_failed) return NULL;/' \
+  '^static edge_t \*leave_edge(network_simplex_ctx_t \*ctx) { extern int packcloser_layout_failed; if (packcloser_layout_failed) return NULL;$' leave_edge
+
+# dot adds up the weights of edges it merges into one, parallel edges and
+# the edges between two clusters, and multiplies an edge's weight by what
+# its ends are, in an int, with no check but virtual_weight's, which exits.
+# 2,200 edges of weight 1000000 between two nodes wrapped to a weight below
+# 0, and network simplex read before its arrays. A weight that passes an int
+# is the largest int.
+edit "${gv}/lib/dotgen/class2.c" \
+  's/^    ED_weight(rep) += ED_weight(e);$/    ED_weight(rep) = ED_weight(e) > INT_MAX - ED_weight(rep) ? INT_MAX : ED_weight(rep) + ED_weight(e);/' \
+  '^    ED_weight(rep) = ED_weight(e) > INT_MAX - ED_weight(rep) ? INT_MAX : ED_weight(rep) + ED_weight(e);$' merge_chain
+edit "${gv}/lib/dotgen/rank.c" \
+  's/^  ED_weight(e) += weight;$/  ED_weight(e) = weight > INT_MAX - ED_weight(e) ? INT_MAX : ED_weight(e) + weight;/' \
+  '^  ED_weight(e) = weight > INT_MAX - ED_weight(e) ? INT_MAX : ED_weight(e) + weight;$' "rank.c's merge"
+edit "${gv}/lib/dotgen/position.c" \
+  's/^      ED_weight(e) += 128;$/      ED_weight(e) = 128 > INT_MAX - ED_weight(e) ? INT_MAX : ED_weight(e) + 128;/' \
+  '^      ED_weight(e) = 128 > INT_MAX - ED_weight(e) ? INT_MAX : ED_weight(e) + 128;$' "a cluster's compaction edge"
+edit "${gv}/lib/dotgen/class1.c" \
+  's/CL_BACK \* ED_weight(e));$/ED_weight(e) > INT_MAX \/ CL_BACK ? INT_MAX : CL_BACK * ED_weight(e));/' \
+  ' = make_aux_edge(v, t0, t_len, ED_weight(e) > INT_MAX / CL_BACK ? INT_MAX : CL_BACK \* ED_weight(e));$' interclust1
+edit "${gv}/lib/dotgen/mincross.c" \
+  's|^  if (INT_MAX / t < ED_weight(e)) {$|  if (INT_MAX / t < ED_weight(e)) { ED_weight(e) = INT_MAX; return; } if (false) {|' \
+  '^  if (INT_MAX / t < ED_weight(e)) { ED_weight(e) = INT_MAX; return; } if (false) {$' virtual_weight
+
+# neato_layout (lib/neatogen/neatoinit.c) reads places in points for a graph
+# laid out already (neato -n): it sets PSinputscale to 72, and puts it back
+# when it is done. When a node has no place it returns before that, and
+# every later layout of the instance read its places in points, where they
+# are in inches. It is put back there too.
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  '/as required by the -n flag/,/return;/s/^	    return;$/	    PSinputscale = save_scale; return;/' \
+  '^	    PSinputscale = save_scale; return;$' "neato_layout's failed -n"
+
+# twopi's circleLayout (lib/twopigen/circle.c) answers with the node at the
+# centre, and for a graph of one node with what it was given, which is null
+# when no root was named or the name is no node's: twopi_layout then took
+# the name of no node, a read of address 0. The one node is the centre.
+edit "${gv}/lib/twopigen/circle.c" \
+  '/^    if (agnnodes(sg) == 1) {$/,/^    }$/s/^	return center;$/	return agfstnode(sg);/' \
+  '^	return agfstnode(sg);$' "circleLayout's one node"
+
+# The visibility graph (lib/pathplan/visibility.c) is an array of rows over
+# one block, which Pobsclose frees by the first row. With no obstacle there
+# is no row, and the block, which calloc gives even for no byte, was left:
+# one a layout, for a graph with no node under neato or fdp with
+# splines=polyline. No block is asked for with no row.
+edit "${gv}/lib/pathplan/visibility.c" \
+  's/^    COORD \*p = gv_calloc((size_t)V \* (size_t)V, sizeof(COORD));$/    COORD *p = V ? gv_calloc((size_t)V * (size_t)V, sizeof(COORD)) : NULL;/' \
+  '^    COORD \*p = V ? gv_calloc((size_t)V \* (size_t)V, sizeof(COORD)) : NULL;$' allocArray
+
+# gvLayoutJobs gives a subgraph's drawing to its root as well, so a root
+# whose subgraph was laid out passed for laid out (LAYOUT_DONE): a render of
+# the root then read, for the nodes and edges outside the subgraph, layout
+# records they do not have, and stopped on an assertion. A root is laid out
+# when gvLayoutJobs was given the root: it marks the graph it lays out,
+# gvFreeLayout takes the mark off, and LAYOUT_DONE asks a root for it.
+edit "${gv}/lib/gvc/gvc.h" \
+  's/ \&\& !aggetrec(g, "packcloser_gave_up", 0))$/ \&\& !aggetrec(g, "packcloser_gave_up", 0) \&\& (g != agroot(g) || aggetrec(g, "packcloser_laid_out", 0)))/' \
+  ' && !aggetrec(g, "packcloser_gave_up", 0) && (g != agroot(g) || aggetrec(g, "packcloser_laid_out", 0)))$' "LAYOUT_DONE's root"
+edit "${gvlayout}" \
+  's/^    GD_drawing(agroot(g)) = GD_drawing(g);$/& agbindrec(g, "packcloser_laid_out", sizeof(Agrec_t), false);/' \
+  '^    GD_drawing(agroot(g)) = GD_drawing(g); agbindrec(g, "packcloser_laid_out", sizeof(Agrec_t), false);$' "gvLayoutJobs' drawing"
+edit "${gvlayout}" \
+  's/^    (void)gvc; agdelrec(g, "packcloser_gave_up");$/& agdelrec(g, "packcloser_laid_out");/' \
+  '^    (void)gvc; agdelrec(g, "packcloser_gave_up"); agdelrec(g, "packcloser_laid_out");$' "gvFreeLayout's marks"
+
+# Pobspath (lib/pathplan/cvt.c) walks the shortest path back from its end,
+# node to node, until it is at its start. When no path was found the end has
+# no node before it, -1: the walk read before the array, and went on for as
+# long as what it read sent it, a stop or a layout that does not end (fdp's
+# splines=compound and neato, for nodes whose boxes take in another's
+# place). A walk that leaves the array or passes every node is no path, and
+# the two ends are joined by a line.
+edit "${gv}/lib/pathplan/cvt.c" \
+  's/^    dad = makePath(p0, poly0, ptvis0, p1, poly1, ptvis1, config);$/& { int steps = 0; for (i = dad[config->N]; i != config->N + 1; i = dad[i]) if (i < 0 || i > config->N + 1 || ++steps > config->N + 2) { dad[config->N] = config->N + 1; break; } }/' \
+  '^    dad = makePath(p0, poly0, ptvis0, p1, poly1, ptvis1, config); { int steps = 0; for (i = dad\[config->N\]; i != config->N + 1; i = dad\[i\]) if (i < 0 || i > config->N + 1 || ++steps > config->N + 2) { dad\[config->N\] = config->N + 1; break; } }$' Pobspath
+
+# overlap=ortho and its kin (lib/neatogen/constraint.c) keep two nodes
+# apart by an edge whose least length is the distance wanted, which is an
+# unsigned short there, and assert it fits: a sep of a million points does
+# not. The distance is the largest that fits.
+edit "${gv}/lib/neatogen/constraint.c" \
+  's/^		assert (delta <= 0xFFFF);$/		if (!(delta <= 0xFFFF)) delta = 0xFFFF;/' \
+  '^		if (!(delta <= 0xFFFF)) delta = 0xFFFF;$' mkNConstraintG
+
+# neato's smart start (start=self, lib/neatogen/stress.c) starts each
+# dimension along one axis of a subspace that has as many axes as the graph
+# has nodes, 50 at most, and gave dimension k the axis k: with dim above the
+# number of nodes that is past the array, 8 bytes written for each. A
+# dimension past the last axis starts along none.
+edit "${gv}/lib/neatogen/stress.c" \
+  's/^		directions\[k\]\[k\] = 1;$/		if (k < subspace_dim) directions[k][k] = 1;/' \
+  '^		if (k < subspace_dim) directions\[k\]\[k\] = 1;$' "the smart start's axes"
+
+# neato -n2 keeps the lines a graph's edges came with. When it moves the
+# nodes, for a ratio, it drops them (freeEdgeInfo, lib/neatogen/neatoinit.c)
+# and with them freed every edge's labels, which the edge still held: the
+# labels were then placed, written, and freed again with the layout. What is
+# dropped of a label is its place.
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  '/^static void freeEdgeInfo/,/^}/s/^	    free_label(ED_\([a-z_]*\)(e));$/	    if (ED_\1(e)) ED_\1(e)->set = false;/' \
+  '^	    if (ED_[a-z_]*(e)) ED_[a-z_]*(e)->set = false;$' "freeEdgeInfo's labels" 4
+
+# neato's mode=hier places a node where its springs pull it, a sum over the
+# strength of its springs (lib/neatogen/quad_prog_solve.c). An edge's len is
+# read there as a whole number, and one below 1 is 0: no distance, a spring
+# of no strength, and for a node with no other spring 0 over 0. No place
+# compares with that, the block of nodes to move came out empty, and its
+# last node was asked for: an assertion (upstream reads before the block
+# and stops too). A node with no spring stays where it is.
+edit "${gv}/lib/neatogen/quad_prog_solve.c" \
+  's|^		    new_place_i / (-lap_node\[node\]) - gap\[node\];$|		    (lap_node[node] != 0 ? new_place_i / (-lap_node[node]) : cur_place) - gap[node];|' \
+  '^		    (lap_node\[node\] != 0 ? new_place_i / (-lap_node\[node\]) : cur_place) - gap\[node\];$' "the place a node's springs want"
+
+# With a positive levelsgap the distances are first scaled by the mean of
+# where the nodes start over how far apart they should be
+# (lib/neatogen/constrained_majorization.c): over 0 for that same len below
+# 1, so the scale is no number, every distance with it, and the same
+# assertion follows. A distance of 0 is left out of the mean, and a scale
+# that is no number, or 0, scales nothing.
+edit "${gv}/lib/neatogen/constrained_majorization.c" \
+  's|^		sum2 += distance_kD(d_coords, dim, i, j) / Dij\[count\];$|		if (Dij[count] != 0) sum2 += distance_kD(d_coords, dim, i, j) / Dij[count];|' \
+  '^		if (Dij\[count\] != 0) sum2 += distance_kD(d_coords, dim, i, j) / Dij\[count\];$' "the mean a levelsgap scales by"
+edit "${gv}/lib/neatogen/constrained_majorization.c" \
+  's|^	const float scale_ratio = (float)(sum2 / sum1);$|	float scale_ratio = (float)(sum2 / sum1); if (!(scale_ratio > 0 \&\& scale_ratio < FLT_MAX)) scale_ratio = 1;|' \
+  '^	float scale_ratio = (float)(sum2 / sum1); if (!(scale_ratio > 0 && scale_ratio < FLT_MAX)) scale_ratio = 1;$' "the scale of a levelsgap"
+
+# The same distances of 0 can leave the places mode=hier starts from, the
+# ones a first plain run gives when dim is above 2, as no numbers: such a
+# place starts at 0. And a wanted place that is no number, whatever made
+# it, counts as the place the node has, so the block of nodes to move is
+# never short of a node.
+edit "${gv}/lib/neatogen/constrained_majorization.c" \
+  's|^    if (levels_gap > 0) {$|    for (int i = 0; i < dim; i++) for (int j = 0; j < n; j++) if (!isfinite(d_coords[i][j])) d_coords[i][j] = 0; if (levels_gap > 0) {|' \
+  '^    for (int i = 0; i < dim; i++) for (int j = 0; j < n; j++) if (!isfinite(d_coords\[i\]\[j\])) d_coords\[i\]\[j\] = 0; if (levels_gap > 0) {$' "the places mode=hier starts from"
+edit "${gv}/lib/neatogen/quad_prog_solve.c" \
+  's|^		    if (desired_place\[node\] == cur_place) {$|		    if (!(desired_place[node] < cur_place) \&\& !(desired_place[node] > cur_place)) {|' \
+  '^		    if (!(desired_place\[node\] < cur_place) && !(desired_place\[node\] > cur_place)) {$' "the nodes that stay in a block"
+
+# splines=ortho finds its routes by lengths summed in an int
+# (lib/ortho/sgraph.c). A drawing wider and taller than an int holds, which
+# overlap removal makes of a voro_margin of a million, wrapped the sums and
+# stopped on the assertion of the queue they are kept in. mkMaze answers
+# with no maze for a drawing whose width and height pass a thousand million
+# points, as it does for a maze that is not whole: the edges are drawn
+# straight. Applied to maze.c as the patch above left it.
+edit "${gv}/lib/ortho/maze.c" \
+  's/^  if (!chkSgraph(mp->sg)) {$/  if (!chkSgraph(mp->sg) || !(BB.UR.x - BB.LL.x + BB.UR.y - BB.LL.y < 1e9)) {/' \
+  '^  if (!chkSgraph(mp->sg) || !(BB.UR.x - BB.LL.x + BB.UR.y - BB.LL.y < 1e9)) {$' "mkMaze's check"
+
+# An arrowhead is moved back from its node by how far its outline's corner
+# reaches, worked out from the corner's two points: with penwidth=0 they are
+# one point, the length between them 0, and the angle 0 over 0. A crow, a
+# vee and the half arrowheads then had no length that is a number: upstream
+# writes "nan" for the arrowhead's points, and here the assertions after it
+# stopped the instance. A corner of no length moves the arrowhead by none.
+edit "${gv}/lib/common/arrows.c" \
+  's/^\(	    const double delta_tip_length = \)\(-\{0,1\}\)\(hypot_P_P[12]\) \* cos(gamma);$/\1\3 == 0 ? 0 : \2\3 * cos(gamma);/' \
+  '^	    const double delta_tip_length = hypot_P_P[12] == 0 ? 0 : -\{0,1\}hypot_P_P[12] \* cos(gamma);$' "an arrowhead's corner" 5
+
+# Orthogonal routing is only tried when no two node boxes touch, and the
+# boxes that test looks at are grown by the edge margin (spline_edges_,
+# lib/neatogen/neatosplines.c). A negative sep or esep shrinks them instead,
+# so nodes that overlap pass the test and the router, which works with the
+# boxes as they are, stops on an index past its list of trapezoids. A margin
+# that shrinks is taken as none for that test.
+edit "${gv}/lib/neatogen/neatosplines.c" \
+  's/^	    obp = makeObstacle(n, pmargin, edgetype == EDGETYPE_ORTHO);$/	    expand_t packcloser_none = {.doAdd = true}; obp = makeObstacle(n, edgetype == EDGETYPE_ORTHO \&\& (pmargin->x < (pmargin->doAdd ? 0 : 1) || pmargin->y < (pmargin->doAdd ? 0 : 1)) ? \&packcloser_none : pmargin, edgetype == EDGETYPE_ORTHO);/' \
+  '^	    expand_t packcloser_none = {.doAdd = true}; obp = makeObstacle(n, edgetype == EDGETYPE_ORTHO && (pmargin->x < (pmargin->doAdd ? 0 : 1) || pmargin->y < (pmargin->doAdd ? 0 : 1)) ? &packcloser_none : pmargin, edgetype == EDGETYPE_ORTHO);$' "the boxes tested before orthogonal routing"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

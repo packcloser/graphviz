@@ -3900,6 +3900,525 @@ static int nothing_to_copy_is_no_failure(void) {
   return 0;
 }
 
+/* A graph read, laid out with no error and written: every node at a place
+ * that is a number, every edge with a line of such places, nothing written
+ * as "nan", and, where asked, no two nodes at one place. */
+static int drawn_at_numbers(GVC_t *gvc, const char *engine, const char *text,
+                            int apart, const char *what) {
+  Agraph_t *graph = agmemread(text);
+  if (graph == NULL) {
+    fprintf(stderr, "%s: no graph read\n", what);
+    return 1;
+  }
+  agreseterrors();
+  if (gvLayout(gvc, graph, engine) != 0 || agreseterrors() != 0) {
+    fprintf(stderr, "%s: no layout\n", what);
+    return 1;
+  }
+  for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+    if (!isfinite(ND_coord(n).x) || !isfinite(ND_coord(n).y)) {
+      fprintf(stderr, "%s: a node at no number\n", what);
+      return 1;
+    }
+    for (Agnode_t *m = agnxtnode(graph, n); apart && m != NULL;
+         m = agnxtnode(graph, m)) {
+      if (ND_coord(n).x == ND_coord(m).x && ND_coord(n).y == ND_coord(m).y) {
+        fprintf(stderr, "%s: two nodes at one place\n", what);
+        return 1;
+      }
+    }
+    for (Agedge_t *e = agfstout(graph, n); e != NULL; e = agnxtout(graph, e)) {
+      if (ED_spl(e) == NULL || ED_spl(e)->size == 0) {
+        fprintf(stderr, "%s: an edge not drawn\n", what);
+        return 1;
+      }
+      for (size_t b = 0; b < ED_spl(e)->size; b++) {
+        for (size_t p = 0; p < ED_spl(e)->list[b].size; p++) {
+          if (!isfinite(ED_spl(e)->list[b].list[p].x) ||
+              !isfinite(ED_spl(e)->list[b].list[p].y)) {
+            fprintf(stderr, "%s: an edge through no number\n", what);
+            return 1;
+          }
+        }
+      }
+    }
+  }
+  char *data = NULL;
+  size_t length = 0;
+  if (gvRenderData(gvc, graph, "svg", &data, &length) != 0 || length == 0) {
+    fprintf(stderr, "%s: not written\n", what);
+    return 1;
+  }
+  if (strstr(data, "nan") != NULL) {
+    fprintf(stderr, "%s: written with a place that is no number\n", what);
+    return 1;
+  }
+  gvFreeRenderData(data);
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
+/* neato's mode=sgd asserted it made a term for every pair of nodes: it makes
+ * none for two with no path between them, and a graph in two pieces with a
+ * pinned node stopped there. */
+static int sgd_in_more_than_one_piece(GVC_t *gvc) {
+  return drawn_at_numbers(
+      gvc, "neato",
+      "graph { mode=sgd; a [pos=\"0,1!\"]; b; c [pos=\"2,0!\"]; b -- a; }", 0,
+      "sgd in more than one piece");
+}
+
+/* sgd's step for two nodes at one place was 0 over 0: both got places that
+ * are no numbers, and with a label on an edge the label placer stopped. */
+static int sgd_two_nodes_at_one_place(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "graph { mode=sgd; a [pos=\"1,8\"]; b [pos=\"1,8!\"]; a -- b [len=3]; }",
+      "graph { splines=true; mode=sgd; a [pos=\"1,8\"]; b [pos=\"1,8!\"];"
+      " b -- b [headlabel=\"H\"]; b -- b [label=\"L\", xlabel=\"X\"];"
+      " a -- b [xlabel=\"X\", len=3]; }",
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    if (drawn_at_numbers(gvc, "neato", graphs[k], 1,
+                         "sgd, two nodes at one place") != 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* fdp's splines=compound took the first cluster in an edge's way from a
+ * list that is empty when there is none, and stopped. */
+static int fdp_compound_with_nothing_in_the_way(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "graph { splines=compound; a; b; b -- a; }",
+      "graph { splines=compound; subgraph cluster_0 { a; b; } a -- a; b -- a; }",
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    if (drawn_at_numbers(gvc, "fdp", graphs[k], 0,
+                         "fdp, compound with nothing in the way") != 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* A vee, a crow turned round, with arrowsize=0: its width is worked out
+ * over the size, and its points were written as "nan". */
+static int a_vee_of_no_size(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { a -> b [arrowhead=vee, arrowsize=0]; }",
+      "digraph { edge [dir=both, arrowsize=0, penwidth=30]; a -> b"
+      " [arrowhead=ovee, arrowtail=vee]; b -> b [arrowhead=lvee]; }",
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    if (drawn_at_numbers(gvc, "dot", graphs[k], 0, "a vee of no size") != 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* An arrowsize too small to tell an arrowhead's points apart stopped on an
+ * assertion of its shape. */
+static int an_arrowhead_too_small_to_draw(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { edge [arrowsize=\"1e-99\"]; a -> b }",
+      "digraph { edge [arrowsize=\"1e-15\", arrowhead=crow]; a -> b; b -> b }",
+      "digraph { edge [arrowsize=\"1e-20\", arrowhead=vee, penwidth=0.01];"
+      " a -> b }",
+      "digraph { edge [arrowsize=\"1e-32\", arrowhead=diamond, penwidth=30,"
+      " dir=both]; a -> b }",
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    if (drawn_at_numbers(gvc, "dot", graphs[k], 0,
+                         "an arrowhead too small to draw") != 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* neato left nodes at places that are no numbers for places and a length
+ * near the largest it takes, and the label placer stopped on them. The
+ * layout fails with an error, and the next one is laid out. */
+static int a_place_that_is_no_number_is_no_layout(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "graph { n1 [pos=\"7e5,-3e5!\"]; n1 -- n5 [label=\"L\"];"
+      " n1 -- n4 [len=1000000, label=\"L\"]; n0 -- n1; }");
+  if (graph == NULL) {
+    fputs("a place that is no number: no graph read\n", stderr);
+    return 1;
+  }
+  const agerrlevel_t said = agseterr(AGMAX);
+  agreseterrors();
+  const int refused = gvLayout(gvc, graph, "neato") != 0;
+  const int errors = agreseterrors();
+  char *data = NULL;
+  size_t length = 0;
+  const int written = gvRenderData(gvc, graph, "plain", &data, &length) == 0;
+  agreseterrors();
+  agseterr(said);
+  if (!refused || errors == 0 || written) {
+    fputs("a place that is no number: laid out, no error, or written\n",
+          stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return drawn_at_numbers(gvc, "neato", "graph { a -- b [label=\"L\"]; }", 1,
+                          "after a place that is no number");
+}
+
+/* Edge weights that sum past an int across one cut: dot said so and exited,
+ * which stops the instance. The layout fails with that error, and a chain of
+ * as many such edges, where no cut holds more than one, is laid out. */
+static int weights_that_sum_past_an_int(GVC_t *gvc) {
+  enum { edges = 2200 };
+  for (int chain = 0; chain < 2; chain++) {
+    Agraph_t *graph = agopen("heavy", Agdirected, NULL);
+    if (graph == NULL || agattr_text(graph, AGEDGE, "weight", "1000000") == NULL) {
+      fputs("weights past an int: no graph\n", stderr);
+      return 1;
+    }
+    Agnode_t *from = agnode(graph, "n", 1);
+    for (int k = 0; k < edges; k++) {
+      char name[16];
+      snprintf(name, sizeof(name), "n%d", k);
+      Agnode_t *to = agnode(graph, name, 1);
+      if (from == NULL || to == NULL || agedge(graph, from, to, NULL, 1) == NULL) {
+        fputs("weights past an int: no edge\n", stderr);
+        return 1;
+      }
+      if (chain) {
+        from = to;
+      }
+    }
+    const agerrlevel_t said = agseterr(AGMAX);
+    agreseterrors();
+    const int refused = gvLayout(gvc, graph, "dot") != 0;
+    const int errors = agreseterrors();
+    agseterr(said);
+    if (chain ? (refused || errors != 0) : (!refused || errors == 0)) {
+      fprintf(stderr, "weights past an int: %s\n",
+              chain ? "a chain not laid out" : "a star laid out, or no error");
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
+/* Parallel edges whose weights sum past an int were merged into one of a
+ * weight below 0, and network simplex read before its arrays. */
+static int parallel_weights_past_an_int(GVC_t *gvc) {
+  enum { edges = 2200 };
+  Agraph_t *graph = agopen("heavy", Agdirected, NULL);
+  if (graph == NULL || agattr_text(graph, AGEDGE, "weight", "1000000") == NULL) {
+    fputs("parallel weights past an int: no graph\n", stderr);
+    return 1;
+  }
+  Agnode_t *a = agnode(graph, "a", 1);
+  Agnode_t *b = agnode(graph, "b", 1);
+  for (int k = 0; k < edges; k++) {
+    char name[16];
+    snprintf(name, sizeof(name), "e%d", k);
+    if (a == NULL || b == NULL || agedge(graph, a, b, name, 1) == NULL) {
+      fputs("parallel weights past an int: no edge\n", stderr);
+      return 1;
+    }
+  }
+  agreseterrors();
+  if (gvLayout(gvc, graph, "dot") != 0 || agreseterrors() != 0) {
+    fputs("parallel weights past an int: no layout\n", stderr);
+    return 1;
+  }
+  for (Agedge_t *e = agfstout(graph, a); e != NULL; e = agnxtout(graph, e)) {
+    if (ED_spl(e) == NULL) {
+      fputs("parallel weights past an int: an edge not drawn\n", stderr);
+      return 1;
+    }
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
+/* A neato -n layout that fails for a node with no place left places read in
+ * points: the next graph's two nodes, pinned 72 inches apart, landed 1 inch
+ * apart. */
+static int a_failed_nop_leaves_inches(GVC_t *gvc) {
+  extern int Nop;
+  Agraph_t *graph = agmemread("graph { a [pos=\"10,10\"]; b; a -- b; }");
+  if (graph == NULL) {
+    fputs("a failed neato -n: no graph read\n", stderr);
+    return 1;
+  }
+  const agerrlevel_t said = agseterr(AGMAX);
+  Nop = 2;
+  gvLayout(gvc, graph, "neato");
+  Nop = 0;
+  const int errors = agreseterrors();
+  agseterr(said);
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (errors == 0) {
+    fputs("a failed neato -n: it did not fail\n", stderr);
+    return 1;
+  }
+  graph = agmemread("graph { a [pos=\"72,0!\"]; b [pos=\"0,0!\"]; a -- b; }");
+  if (graph == NULL) {
+    fputs("a failed neato -n: no second graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  if (gvLayout(gvc, graph, "neato") != 0 || agreseterrors() != 0) {
+    fputs("a failed neato -n: no layout after it\n", stderr);
+    return 1;
+  }
+  const Agnode_t *a = agnode(graph, "a", 0);
+  const Agnode_t *b = agnode(graph, "b", 0);
+  const double apart = ND_coord(a).x - ND_coord(b).x;
+  if (apart < 72 * 72 - 1 || apart > 72 * 72 + 1) {
+    fprintf(stderr, "a failed neato -n: 72 inches read as %g points\n", apart);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
+/* twopi with a root that names no node, in a graph of one node: the centre
+ * it answered with was null, and its name was read. The root is the node. */
+static int twopi_root_that_is_no_node(GVC_t *gvc) {
+  Agraph_t *graph = agmemread("graph { root=x; a; }");
+  if (graph == NULL) {
+    fputs("twopi, a root that is no node: no graph read\n", stderr);
+    return 1;
+  }
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int refused = gvLayout(gvc, graph, "twopi") != 0;
+  agreseterrors();
+  agseterr(said);
+  const char *root = agget(graph, "root");
+  if (refused || root == NULL || strcmp(root, "a") != 0) {
+    fprintf(stderr, "twopi, a root that is no node: root is %s\n",
+            root != NULL ? root : "not set");
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
+/* A graph with no node and splines=polyline left a block with each layout
+ * under neato and fdp: the visibility graph's, which has no row to free it
+ * by. */
+static int no_node_leaves_no_block(GVC_t *gvc) {
+  static const char *const engines[] = {"neato", "fdp"};
+  for (size_t k = 0; k < sizeof(engines) / sizeof(engines[0]); k++) {
+    Agraph_t *graph = agmemread("digraph { splines=polyline; }");
+    if (graph == NULL) {
+      fputs("no node leaves no block: no graph read\n", stderr);
+      return 1;
+    }
+    enum { settle = 5, rounds = 20 };
+    long at = 0;
+    for (int round = 0; round < settle + rounds; round++) {
+      if (round == settle) {
+        at = blocks_live;
+      }
+      agreseterrors();
+      if (gvLayout(gvc, graph, engines[k]) != 0 || agreseterrors() != 0) {
+        fprintf(stderr, "no node leaves no block: no layout under %s\n",
+                engines[k]);
+        return 1;
+      }
+      gvFreeLayout(gvc, graph);
+    }
+    if (blocks_live != at) {
+      fprintf(stderr, "no node leaves no block: %ld blocks left by %d layouts"
+                      " under %s\n", blocks_live - at, (int)rounds, engines[k]);
+      return 1;
+    }
+    agclose(graph);
+  }
+  return 0;
+}
+
+/* A root rendered after one of its subgraphs was laid out read layout
+ * records its other nodes and edges do not have, and stopped. It is not laid
+ * out, and says so; the subgraph is written, and the root once laid out. */
+static int a_root_is_not_its_subgraph(GVC_t *gvc) {
+  Agraph_t *graph = agmemread("digraph { subgraph s { a -> b } b -> c }");
+  Agraph_t *sub = graph != NULL ? agsubg(graph, "s", 0) : NULL;
+  if (sub == NULL) {
+    fputs("a root is not its subgraph: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  if (gvLayout(gvc, sub, "dot") != 0 || agreseterrors() != 0) {
+    fputs("a root is not its subgraph: no layout of the subgraph\n", stderr);
+    return 1;
+  }
+  char *data = NULL;
+  size_t length = 0;
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int written = gvRenderData(gvc, graph, "plain", &data, &length) == 0;
+  agreseterrors();
+  agseterr(said);
+  if (written) {
+    fputs("a root is not its subgraph: the root was written\n", stderr);
+    return 1;
+  }
+  if (gvRenderData(gvc, sub, "plain", &data, &length) != 0 || length == 0) {
+    fputs("a root is not its subgraph: the subgraph was not written\n", stderr);
+    return 1;
+  }
+  gvFreeRenderData(data);
+  gvFreeLayout(gvc, sub);
+  if (gvLayout(gvc, graph, "dot") != 0 ||
+      gvRenderData(gvc, graph, "plain", &data, &length) != 0 || length == 0) {
+    fputs("a root is not its subgraph: the root laid out was not written\n",
+          stderr);
+    return 1;
+  }
+  gvFreeRenderData(data);
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
+/* The walk back along a path that was not found read before its array and
+ * did not end. */
+static int a_path_that_was_not_found(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph { splines=compound; overlap=prism;"
+      " n3 [pos=\"0,1e6\", width=1000];"
+      " n1 -> n0 [label=\"L\"]; n3 -> n1 [label=\"L\"]; n0 -> n2;"
+      " n3 -> n0 [lp=\"100,1e6\"]; }");
+  if (graph == NULL) {
+    fputs("a path that was not found: no graph read\n", stderr);
+    return 1;
+  }
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int refused = gvLayout(gvc, graph, "fdp") != 0;
+  agreseterrors();
+  agseterr(said);
+  for (Agnode_t *n = agfstnode(graph); !refused && n != NULL;
+       n = agnxtnode(graph, n)) {
+    for (Agedge_t *e = agfstout(graph, n); e != NULL; e = agnxtout(graph, e)) {
+      if (ED_spl(e) == NULL) {
+        fputs("a path that was not found: an edge not drawn\n", stderr);
+        return 1;
+      }
+    }
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
+/* overlap=portho with a sep past what an edge's least length holds stopped
+ * on an assertion. */
+static int a_sep_past_a_least_length(GVC_t *gvc) {
+  return drawn_at_numbers(
+      gvc, "neato", "digraph { overlap=portho; sep=\"+1000000\"; a -> b; }", 1,
+      "a sep past a least length");
+}
+
+/* start=self with more dimensions than nodes wrote past the array of the
+ * directions it starts along, and the heap's own records with it. */
+static int more_dimensions_than_nodes(GVC_t *gvc) {
+  for (int round = 0; round < 3; round++) {
+    if (drawn_at_numbers(gvc, "neato",
+                         "graph { start=self; dim=10; a -- c; b -- c; }", 0,
+                         "more dimensions than nodes") != 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* neato -n2 moving the nodes for a ratio freed the labels of every edge and
+ * left the edges holding them, to be used and freed again. */
+static int nop_keeps_labels_it_moves(GVC_t *gvc) {
+  extern int Nop;
+  int bad = 0;
+  Nop = 2;
+  for (int round = 0; round < 3 && !bad; round++) {
+    bad = drawn_at_numbers(
+        gvc, "neato",
+        "graph { ratio=2; n0 [pos=\"100,0.5\"]; n1 [pos=\"72,999999\"];"
+        " n1 -- n1; n0 -- n0 [pos=\"10,0 100,0 10,8 50,1\", taillabel=\"T\","
+        " label=\"L\"]; }",
+        0, "neato -n2 keeps the labels it moves");
+  }
+  Nop = 0;
+  return bad;
+}
+
+/* mode=hier with an edge whose len is below 1: 0 over 0 for where its ends
+ * should go, an empty block, and a stop asking for its last node. */
+static int hier_with_a_short_edge(GVC_t *gvc) {
+  return drawn_at_numbers(gvc, "neato",
+                          "graph { mode=hier; a -- b [len=0.5]; c; }", 0,
+                          "mode=hier with a short edge") != 0 ||
+         drawn_at_numbers(gvc, "neato",
+                          "digraph { mode=hier; levelsgap=0.5;"
+                          " a -> b [len=0.5]; }",
+                          0, "mode=hier with a short edge and a levelsgap") != 0 ||
+         drawn_at_numbers(gvc, "neato",
+                          "digraph { mode=hier; levelsgap=0.5; dim=3; n0; n1;"
+                          " n5 -> n3; n6 -> n5; n5 -> n2 [len=2];"
+                          " n3 -> n2 [len=0.000000001]; n6 -> n4 [len=10];"
+                          " n1 -> n4 [len=0.999, weight=0]; n4 -> n3;"
+                          " n4 -> n2 [len=0.5]; n1 -> n3 [len=0.000000001]; }",
+                          0, "mode=hier with short edges and three dimensions");
+}
+
+/* splines=ortho in a drawing wider than an int holds: its sums of lengths
+ * wrapped, and the queue they are kept in stopped on an assertion. */
+static int ortho_in_a_drawing_past_an_int(GVC_t *gvc) {
+  return drawn_at_numbers(
+      gvc, "twopi",
+      "digraph { splines=ortho; overlap=false; voro_margin=\"1e6\";"
+      " n0 [width=72]; n5 -> n0; }",
+      0, "ortho in a drawing past an int");
+}
+
+/* penwidth=0 with a crow, a vee or half an arrowhead: the corner of its
+ * outline has no length, and the arrowhead's place was 0 over 0. */
+static int an_arrowhead_with_no_pen_width(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { a -> b [arrowhead=crow, penwidth=0]; }",
+      "digraph { a -> b [arrowhead=vee, penwidth=0]; b -> b [penwidth=0,"
+      " arrowhead=lnormal]; }",
+      "digraph { edge [dir=both, penwidth=0]; a -> b [arrowhead=rnormal,"
+      " arrowtail=olcrow]; a -> c [arrowhead=inv, arrowtail=rcrow]; }",
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    if (drawn_at_numbers(gvc, "dot", graphs[k], 0,
+                         "an arrowhead with no pen width") != 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* splines=ortho with a negative sep: the test for nodes that touch was made
+ * on shrunk boxes, and the router stopped on the overlap. */
+static int ortho_with_a_margin_that_shrinks(GVC_t *gvc) {
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int bad = drawn_at_numbers(gvc, "sfdp",
+                                   "digraph { splines=ortho; sep=\"-3\"; n0;"
+                                   " n4 [width=10]; n4 -> n0; }",
+                                   0, "ortho with a margin that shrinks");
+  agseterr(said);
+  return bad;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -3981,7 +4500,27 @@ int main(void) {
       a_weight_past_a_million_kept(gvc) != 0 ||
       no_edge_lost_to_a_thin_box(gvc) != 0 ||
       a_layout_given_up_is_not_drawn(gvc) != 0 ||
-      concentrate_with_a_cluster_rank_of_no_node(gvc) != 0) {
+      concentrate_with_a_cluster_rank_of_no_node(gvc) != 0 ||
+      sgd_in_more_than_one_piece(gvc) != 0 ||
+      sgd_two_nodes_at_one_place(gvc) != 0 ||
+      fdp_compound_with_nothing_in_the_way(gvc) != 0 ||
+      a_vee_of_no_size(gvc) != 0 ||
+      an_arrowhead_too_small_to_draw(gvc) != 0 ||
+      a_place_that_is_no_number_is_no_layout(gvc) != 0 ||
+      weights_that_sum_past_an_int(gvc) != 0 ||
+      parallel_weights_past_an_int(gvc) != 0 ||
+      a_failed_nop_leaves_inches(gvc) != 0 ||
+      twopi_root_that_is_no_node(gvc) != 0 ||
+      no_node_leaves_no_block(gvc) != 0 ||
+      a_root_is_not_its_subgraph(gvc) != 0 ||
+      a_path_that_was_not_found(gvc) != 0 ||
+      a_sep_past_a_least_length(gvc) != 0 ||
+      more_dimensions_than_nodes(gvc) != 0 ||
+      nop_keeps_labels_it_moves(gvc) != 0 ||
+      hier_with_a_short_edge(gvc) != 0 ||
+      ortho_in_a_drawing_past_an_int(gvc) != 0 ||
+      an_arrowhead_with_no_pen_width(gvc) != 0 ||
+      ortho_with_a_margin_that_shrinks(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

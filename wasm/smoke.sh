@@ -103,6 +103,26 @@
 # thousand times each with a heap that does not grow, to lay out and free
 # graphs with every block handed out counted and none left, to lay out under
 # the other engines graphs that left a node at a place that is no number,
+# to lay out under neato's mode=sgd a graph in two pieces with a pinned node,
+# and one with two nodes given one place,
+# under fdp's splines=compound an edge with no cluster in its way,
+# to write a vee whose arrowsize is 0 with points that are numbers,
+# to draw an edge whose arrowsize is too small for an arrowhead,
+# to get an error from neato for a layout that left a node at no number,
+# to get an error from dot for edge weights that sum past an int,
+# and to draw parallel edges whose weights do,
+# to read places in inches after a neato -n layout that failed,
+# to lay out under twopi one node with a root that names none,
+# to lay out under neato and fdp a graph with no node and leave no block,
+# to refuse to write a root of which only a subgraph was laid out,
+# to come back from fdp's splines=compound when a path is not found,
+# to lay out under neato's overlap=portho nodes kept a million points apart,
+# with start=self a graph with fewer nodes than dimensions,
+# and under neato -n2 a graph whose ratio moves its labelled edges,
+# with mode=hier an edge whose len is below 1,
+# and with splines=ortho under twopi a drawing wider than an int holds,
+# and one whose penwidth is 0, with points that are numbers,
+# to draw splines=ortho with a negative sep over nodes that overlap,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -215,4 +235,24 @@ echo "the dot and fdp engines: a weight past a million is laid out as a million"
 echo "the dot engine: edges that share ends between two neighbours in a rank are all drawn"
 echo "the dot engine: a packed layout given up is not written, and the next layout is"
 echo "the dot engine: concentrate lays out a cluster with a rank that has no node of its"
+echo "neato: mode=sgd lays out a graph in more than one piece with a pinned node"
+echo "neato: mode=sgd moves two nodes given one place apart"
+echo "fdp: splines=compound routes an edge with no cluster in its way"
+echo "the dot engine: a vee with arrowsize=0 is written with points that are numbers"
+echo "the dot engine: an edge with an arrowsize too small for an arrowhead is drawn"
+echo "neato: a layout that leaves a node at a place that is no number fails with an error"
+echo "the dot engine: edge weights that sum past an int across a cut fail the layout with an error"
+echo "the dot engine: parallel edges whose weights sum past an int are drawn"
+echo "neato: places are read in inches after a -n layout that failed"
+echo "twopi: a graph of one node whose root names no node is laid out"
+echo "neato and fdp: a graph with no node and splines=polyline leaves no block"
+echo "gvc: a root is not written for the layout of one of its subgraphs"
+echo "fdp: a layout ends when splines=compound finds no path for an edge"
+echo "neato: overlap=portho lays out a graph whose sep is a million points"
+echo "neato: start=self lays out a graph with fewer nodes than dimensions"
+echo "neato: -n2 keeps the labels of the edges a ratio moves"
+echo "neato: mode=hier lays out a graph with an edge whose len is below 1"
+echo "twopi: splines=ortho draws the edges of a drawing wider than an int holds"
+echo "the dot engine: an arrowhead drawn with penwidth=0 has points that are numbers"
+echo "the sfdp engine: splines=ortho with a negative sep is drawn over nodes that overlap"
 echo "the dot engine: 5 nodes laid out"
