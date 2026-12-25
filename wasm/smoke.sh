@@ -135,6 +135,7 @@
 # to lay out a path with one long edge under mode=KK with model=mds and circuit,
 # to lay out three components under fdp with packmode=aspect,
 # to lay out five nodes under osage with packmode=aspect,
+# to lay out and free a graph with no node under mode=KK,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -279,4 +280,5 @@ echo "fdp: splines=compound over nodes that touch, three edges between two, is d
 echo "neato: mode=KK with model=mds and circuit draws the long edge long"
 echo "fdp: packmode=aspect over three components leaves a bounding box round them"
 echo "osage: packmode=aspect leaves a bounding box round its nodes"
+echo "neato: mode=KK on a graph with no node is laid out and freed"
 echo "the dot engine: 5 nodes laid out"

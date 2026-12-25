@@ -4754,6 +4754,21 @@ static int osage_with_no_places_from_packing(GVC_t *gvc) {
   return 0;
 }
 
+/* neato, mode=KK, no node: the tables had no row, and the first row was
+ * freed all the same, read from past the end of an empty block. */
+static int kk_with_no_node(GVC_t *gvc) {
+  for (int turn = 0; turn < 3; turn++) {
+    Agraph_t *graph = agmemread("graph { mode=KK; }");
+    if (graph == NULL || gvLayout(gvc, graph, "neato") != 0) {
+      fputs("kk with no node: no layout\n", stderr);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4867,7 +4882,8 @@ int main(void) {
       compound_falls_back_with_three_edges(gvc) != 0 ||
       kk_models_file_lengths_by_node(gvc) != 0 ||
       fdp_with_no_places_from_packing(gvc) != 0 ||
-      osage_with_no_places_from_packing(gvc) != 0) {
+      osage_with_no_places_from_packing(gvc) != 0 ||
+      kk_with_no_node(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
