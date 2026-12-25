@@ -1424,6 +1424,29 @@ edit "${gv}/lib/common/utils.c" \
   's/^  double rv = strtod(p, \&endp);$/  extern double gv_weight(const char *, char **); double rv = attr == E_weight ? gv_weight(p, \&endp) : strtod(p, \&endp);/' \
   '^  extern double gv_weight(const char \*, char \*\*); double rv = attr == E_weight ? gv_weight(p, &endp) : strtod(p, &endp);$' late_double
 
+# routesplines_ (lib/common/routespl.c) routes an edge through a list of
+# boxes. checkpath first takes out of the list the boxes thinner than a
+# hundredth of a point, and counts what is left in its own copy of the
+# count: the caller goes on with the count from before, and reads past the
+# list's new end the boxes left there, the last one twice. pathplan cannot
+# triangulate that outline ("triangulation failed") and the edge is lost.
+# Whether a box is that thin turns on the last bit of a sum: 35 and
+# 35.000000000000007 are the two sides of one here, where an arm64 build,
+# which fuses a multiplication into an addition, has 35 twice and no such
+# box. The caller takes the count checkpath ends with.
+edit "${gv}/lib/common/routespl.c" \
+  's/^static int checkpath(size_t, boxf \*, path \*);$/& static size_t packcloser_boxn;/' \
+  '^static int checkpath(size_t, boxf \*, path \*); static size_t packcloser_boxn;$' checkpath
+edit "${gv}/lib/common/routespl.c" \
+  's/^  const size_t boxn = pp->nbox;$/  size_t boxn = pp->nbox;/' \
+  '^  size_t boxn = pp->nbox;$' routesplines_
+edit "${gv}/lib/common/routespl.c" \
+  's/^  if (checkpath(boxn, boxes, pp))$/  const int packcloser_bad = checkpath(boxn, boxes, pp); boxn = packcloser_boxn; if (packcloser_bad)/' \
+  '^  const int packcloser_bad = checkpath(boxn, boxes, pp); boxn = packcloser_boxn; if (packcloser_bad)$' routesplines_
+edit "${gv}/lib/common/routespl.c" \
+  's/^  boxn = i;$/& packcloser_boxn = i;/' \
+  '^  boxn = i; packcloser_boxn = i;$' checkpath
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count

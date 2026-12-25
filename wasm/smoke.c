@@ -3382,6 +3382,56 @@ static int dot_leaves_no_block(GVC_t *gvc) {
   return 0;
 }
 
+/* Edges that share ends between two neighbours in a rank are all drawn. The
+ * route of one went through a box too thin to keep, and the boxes were
+ * counted as if it had been kept: the edges were lost. */
+static int no_edge_lost_to_a_thin_box(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { rankdir=RL; n0 [shape=invhouse, width=0.27, height=1,"
+      " peripheries=0]; n1 [shape=house]; { rank=same; n0; n1; }"
+      " n1 -> n0 [sametail=t1, samehead=h2, label=\"x\\ny\"];"
+      " n0 -> n1 [sametail=t1, samehead=h1];"
+      " n1 -> n0 [sametail=t2, samehead=h1];"
+      " n1 -> n0 [sametail=t1, samehead=h1];"
+      " n0 -> n1 [sametail=t1, samehead=h2, label=\"x\\ny\"];"
+      " up [shape=hexagon]; up -> n0 [samehead=h2, sametail=t1]; }",
+      "digraph { rankdir=RL; n0 [shape=invhouse]; n1 [shape=cylinder,"
+      " width=1.25, height=0.3]; { rank=same; n1; n0; }"
+      " n0 -> n1 [sametail=t1, label=\"L\", dir=back];"
+      " n0 -> n1 [sametail=t2, label=\"L\"]; n0:e -> n1 [samehead=h1];"
+      " n0 -> n1:sw [sametail=t1, label=\"a label\"];"
+      " n1 -> n0 [sametail=t2]; up [shape=hexagon]; up -> n0; up -> n0; }",
+  };
+  for (size_t k = 0; k < sizeof graphs / sizeof graphs[0]; k++) {
+    Agraph_t *graph = agmemread(graphs[k]);
+    if (graph == NULL) {
+      fputs("no edge lost to a thin box: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    if (gvLayout(gvc, graph, "dot") != 0 || agreseterrors() != 0) {
+      fprintf(stderr, "no edge lost to a thin box: no clean layout of %s\n",
+              graphs[k]);
+      return 1;
+    }
+    for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+      for (Agedge_t *e = agfstout(graph, n); e != NULL;
+           e = agnxtout(graph, e)) {
+        if (ED_spl(e) == NULL || ED_spl(e)->size == 0) {
+          fprintf(stderr,
+                  "no edge lost to a thin box: an edge from %s to %s has no "
+                  "drawing in %s\n",
+                  agnameof(agtail(e)), agnameof(aghead(e)), graphs[k]);
+          return 1;
+        }
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
 /* The places of a, b and c in one layout of the text under the engine, or
  * nonzero. */
 static int places_of_three(GVC_t *gvc, const char *engine, const char *text,
@@ -3784,7 +3834,8 @@ int main(void) {
       dot_leaves_no_block(gvc) != 0 || neato_leaves_no_block(gvc) != 0 ||
       every_node_at_a_number(gvc) != 0 ||
       overlap_removal_leaves_no_block(gvc) != 0 ||
-      a_weight_past_a_million_kept(gvc) != 0) {
+      a_weight_past_a_million_kept(gvc) != 0 ||
+      no_edge_lost_to_a_thin_box(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
