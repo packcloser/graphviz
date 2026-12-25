@@ -4870,6 +4870,37 @@ static int tables_freed_after_a_packed_layout(GVC_t *gvc) {
   return 0;
 }
 
+/* neato left nodes at places that are no numbers, and the Voronoi
+ * adjustment that came next did not end. The layout fails with an error,
+ * and the next one is laid out. */
+static int a_place_that_is_no_number_is_not_adjusted(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "graph { overlap=\"prism\"; sep=\"+20,10\"; n0 [pos=\"778421,0!\"];"
+      " n1 [pos=\"-5,-109152\", shape=box]; n2 [pos=\"10,-3294!\"];"
+      " n3 [pos=\"-967637,-98968!\", shape=record, label=\"{x|y}\","
+      " width=1.5, height=3]; n4 [pos=\"-967637,-98968!\"];"
+      " n5 [pos=\"6,743754!\", shape=box]; n1 -- n4 [len=3];"
+      " n1 -- n3 [label=\"L\"]; n4 -- n1 [label=\"L\", taillabel=\"T\"]; }");
+  if (graph == NULL) {
+    fputs("a place that is no number, adjusted: no graph read\n", stderr);
+    return 1;
+  }
+  const agerrlevel_t said = agseterr(AGMAX);
+  agreseterrors();
+  const int refused = gvLayout(gvc, graph, "neato") != 0;
+  const int errors = agreseterrors();
+  agseterr(said);
+  if (!refused || errors == 0) {
+    fputs("a place that is no number, adjusted: laid out, or no error\n",
+          stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return drawn_at_numbers(gvc, "neato", "graph { a -- b [label=\"L\"]; }", 1,
+                          "after a place that is no number, adjusted");
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4987,7 +5018,8 @@ int main(void) {
       kk_with_no_node(gvc) != 0 ||
       kk_with_pack_frees_its_tables(gvc) != 0 ||
       sgd_with_every_node_pinned(gvc) != 0 ||
-      tables_freed_after_a_packed_layout(gvc) != 0) {
+      tables_freed_after_a_packed_layout(gvc) != 0 ||
+      a_place_that_is_no_number_is_not_adjusted(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

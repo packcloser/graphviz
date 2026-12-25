@@ -2124,6 +2124,19 @@ edit "${gv}/lib/neatogen/neatoinit.c" \
   '/^static void neato_cleanup_graph/,/^}/s,^    if (Nop || Pack < 0) {$,    { /* whatever the last layout set */,' \
   '^    { /\* whatever the last layout set \*/$' "neato_cleanup_graph's test"
 
+# neato's majorization can leave nodes at places that are no numbers (two
+# nodes pinned at one place, far from the rest), and what removes overlaps
+# runs next (removeOverlapWith, lib/neatogen/adjust.c): the Voronoi
+# adjustment, which is what overlap=prism and overlap=false come to in this
+# build, never ends on such places. Upstream's own build ends, then stops in
+# the label code. The layout fails with the error for such a place before
+# any adjustment looks at it: overlap=ortho and its kin, which moved every
+# node of such a layout to a place that is a number and drew it, are refused
+# with the rest.
+edit "${gv}/lib/neatogen/adjust.c" \
+  's/^    int nret = normalize (G);$/    for (node_t *packcloser_n = agfstnode(G); packcloser_n; packcloser_n = agnxtnode(G, packcloser_n)) { if (!isfinite(ND_pos(packcloser_n)[0]) || !isfinite(ND_pos(packcloser_n)[1])) { extern int packcloser_layout_failed; if (!packcloser_layout_failed) agerrorf("a node or an edge has a place that is no number\\n"); packcloser_layout_failed = 1; return 0; } }&/' \
+  '^    for (node_t \*packcloser_n = agfstnode(G); .* packcloser_layout_failed = 1; return 0; } }    int nret = normalize (G);$' "removeOverlapWith's start"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
