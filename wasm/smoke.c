@@ -3382,6 +3382,65 @@ static int dot_leaves_no_block(GVC_t *gvc) {
   return 0;
 }
 
+/* The places of a, b and c in one layout of the text under the engine, or
+ * nonzero. */
+static int places_of_three(GVC_t *gvc, const char *engine, const char *text,
+                           pointf at[3]) {
+  Agraph_t *graph = agmemread(text);
+  if (graph == NULL || gvLayout(gvc, graph, engine) != 0) {
+    fprintf(stderr, "a weight past a million: no layout of %s under %s\n", text,
+            engine);
+    return 1;
+  }
+  static const char *const names[] = {"a", "b", "c"};
+  for (int k = 0; k < 3; k++) {
+    at[k] = ND_coord(agnode(graph, (char *)names[k], 0));
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
+/* A weight past a million is a million, not unset: dot keeps the edge
+ * straight, as upstream's does, and fdp, which reads a weight as a double,
+ * places the nodes as it does for a million. */
+static int a_weight_past_a_million_kept(GVC_t *gvc) {
+  pointf heavy[3];
+  pointf million[3];
+  if (places_of_three(gvc, "dot",
+                      "digraph { a -> b [weight=2000000]; a -> c; b -> d;"
+                      " c -> d [weight=5]; }",
+                      heavy) != 0) {
+    return 1;
+  }
+  if (heavy[0].x != heavy[1].x) {
+    fprintf(stderr,
+            "a weight past a million: dot has a at %g and b at %g, not one "
+            "above the other\n",
+            heavy[0].x, heavy[1].x);
+    return 1;
+  }
+  static const char two[] =
+      "digraph { a -> b [weight=2000000]; a -> c; b -> d; c -> d [weight=5];"
+      " d -> a; b -> c; }";
+  static const char one[] =
+      "digraph { a -> b [weight=1000000]; a -> c; b -> d; c -> d [weight=5];"
+      " d -> a; b -> c; }";
+  if (places_of_three(gvc, "fdp", two, heavy) != 0 ||
+      places_of_three(gvc, "fdp", one, million) != 0) {
+    return 1;
+  }
+  for (int k = 0; k < 3; k++) {
+    if (heavy[k].x != million[k].x || heavy[k].y != million[k].y) {
+      fputs("a weight past a million: fdp places a node another way than for "
+            "a million\n",
+            stderr);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* What removes overlaps by Voronoi cells leaves no block: it kept the corners
  * of every cell but the first node's, of every round. */
 static int overlap_removal_leaves_no_block(GVC_t *gvc) {
@@ -3724,7 +3783,8 @@ int main(void) {
       clusters_sharing_nodes_laid_out(gvc) != 0 || dot_keeps_nothing(gvc) != 0 ||
       dot_leaves_no_block(gvc) != 0 || neato_leaves_no_block(gvc) != 0 ||
       every_node_at_a_number(gvc) != 0 ||
-      overlap_removal_leaves_no_block(gvc) != 0) {
+      overlap_removal_leaves_no_block(gvc) != 0 ||
+      a_weight_past_a_million_kept(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

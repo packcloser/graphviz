@@ -62,6 +62,21 @@ double gv_limit(const char *s) {
   return gv_atof(s);
 }
 
+/* An edge's weight: one past a million is a million, where any other number
+ * past it is none. A heavier edge is still the heaviest, as it is in the
+ * drawing upstream makes. */
+double gv_weight(const char *s, char **end) {
+  char *e;
+  const double v = strtod(s, &e);
+  if (e != s && isfinite(v) && v > 1e6) {
+    if (end != NULL) {
+      *end = e;
+    }
+    return 1e6;
+  }
+  return gv_strtod(s, end);
+}
+
 /* Whether the format converts to a floating-point number. */
 static bool reads_a_double(const char *format) {
   for (const char *f = format; *f != '\0'; f++) {
