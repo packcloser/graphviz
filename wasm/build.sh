@@ -1722,6 +1722,28 @@ edit "${gv}/lib/common/ns.c" \
   's/^static edge_t \*leave_edge(network_simplex_ctx_t \*ctx) {$/& extern int packcloser_layout_failed; if (packcloser_layout_failed) return NULL;/' \
   '^static edge_t \*leave_edge(network_simplex_ctx_t \*ctx) { extern int packcloser_layout_failed; if (packcloser_layout_failed) return NULL;$' leave_edge
 
+# dot adds up the weights of edges it merges into one, parallel edges and
+# the edges between two clusters, and multiplies an edge's weight by what
+# its ends are, in an int, with no check but virtual_weight's, which exits.
+# 2,200 edges of weight 1000000 between two nodes wrapped to a weight below
+# 0, and network simplex read before its arrays. A weight that passes an int
+# is the largest int.
+edit "${gv}/lib/dotgen/class2.c" \
+  's/^    ED_weight(rep) += ED_weight(e);$/    ED_weight(rep) = ED_weight(e) > INT_MAX - ED_weight(rep) ? INT_MAX : ED_weight(rep) + ED_weight(e);/' \
+  '^    ED_weight(rep) = ED_weight(e) > INT_MAX - ED_weight(rep) ? INT_MAX : ED_weight(rep) + ED_weight(e);$' merge_chain
+edit "${gv}/lib/dotgen/rank.c" \
+  's/^  ED_weight(e) += weight;$/  ED_weight(e) = weight > INT_MAX - ED_weight(e) ? INT_MAX : ED_weight(e) + weight;/' \
+  '^  ED_weight(e) = weight > INT_MAX - ED_weight(e) ? INT_MAX : ED_weight(e) + weight;$' "rank.c's merge"
+edit "${gv}/lib/dotgen/position.c" \
+  's/^      ED_weight(e) += 128;$/      ED_weight(e) = 128 > INT_MAX - ED_weight(e) ? INT_MAX : ED_weight(e) + 128;/' \
+  '^      ED_weight(e) = 128 > INT_MAX - ED_weight(e) ? INT_MAX : ED_weight(e) + 128;$' "a cluster's compaction edge"
+edit "${gv}/lib/dotgen/class1.c" \
+  's/CL_BACK \* ED_weight(e));$/ED_weight(e) > INT_MAX \/ CL_BACK ? INT_MAX : CL_BACK * ED_weight(e));/' \
+  ' = make_aux_edge(v, t0, t_len, ED_weight(e) > INT_MAX / CL_BACK ? INT_MAX : CL_BACK \* ED_weight(e));$' interclust1
+edit "${gv}/lib/dotgen/mincross.c" \
+  's|^  if (INT_MAX / t < ED_weight(e)) {$|  if (INT_MAX / t < ED_weight(e)) { ED_weight(e) = INT_MAX; return; } if (false) {|' \
+  '^  if (INT_MAX / t < ED_weight(e)) { ED_weight(e) = INT_MAX; return; } if (false) {$' virtual_weight
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

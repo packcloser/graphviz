@@ -110,6 +110,7 @@
 # to draw an edge whose arrowsize is too small for an arrowhead,
 # to get an error from neato for a layout that left a node at no number,
 # to get an error from dot for edge weights that sum past an int,
+# and to draw parallel edges whose weights do,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -229,4 +230,5 @@ echo "the dot engine: a vee with arrowsize=0 is written with points that are num
 echo "the dot engine: an edge with an arrowsize too small for an arrowhead is drawn"
 echo "neato: a layout that leaves a node at a place that is no number fails with an error"
 echo "the dot engine: edge weights that sum past an int across a cut fail the layout with an error"
+echo "the dot engine: parallel edges whose weights sum past an int are drawn"
 echo "the dot engine: 5 nodes laid out"

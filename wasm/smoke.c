@@ -4110,6 +4110,41 @@ static int weights_that_sum_past_an_int(GVC_t *gvc) {
   return 0;
 }
 
+/* Parallel edges whose weights sum past an int were merged into one of a
+ * weight below 0, and network simplex read before its arrays. */
+static int parallel_weights_past_an_int(GVC_t *gvc) {
+  enum { edges = 2200 };
+  Agraph_t *graph = agopen("heavy", Agdirected, NULL);
+  if (graph == NULL || agattr_text(graph, AGEDGE, "weight", "1000000") == NULL) {
+    fputs("parallel weights past an int: no graph\n", stderr);
+    return 1;
+  }
+  Agnode_t *a = agnode(graph, "a", 1);
+  Agnode_t *b = agnode(graph, "b", 1);
+  for (int k = 0; k < edges; k++) {
+    char name[16];
+    snprintf(name, sizeof(name), "e%d", k);
+    if (a == NULL || b == NULL || agedge(graph, a, b, name, 1) == NULL) {
+      fputs("parallel weights past an int: no edge\n", stderr);
+      return 1;
+    }
+  }
+  agreseterrors();
+  if (gvLayout(gvc, graph, "dot") != 0 || agreseterrors() != 0) {
+    fputs("parallel weights past an int: no layout\n", stderr);
+    return 1;
+  }
+  for (Agedge_t *e = agfstout(graph, a); e != NULL; e = agnxtout(graph, e)) {
+    if (ED_spl(e) == NULL) {
+      fputs("parallel weights past an int: an edge not drawn\n", stderr);
+      return 1;
+    }
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4198,7 +4233,8 @@ int main(void) {
       a_vee_of_no_size(gvc) != 0 ||
       an_arrowhead_too_small_to_draw(gvc) != 0 ||
       a_place_that_is_no_number_is_no_layout(gvc) != 0 ||
-      weights_that_sum_past_an_int(gvc) != 0) {
+      weights_that_sum_past_an_int(gvc) != 0 ||
+      parallel_weights_past_an_int(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
