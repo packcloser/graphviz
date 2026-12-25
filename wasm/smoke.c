@@ -3402,6 +3402,8 @@ static int every_node_at_a_number(GVC_t *gvc) {
        " [label=\"L\"]; }"},
       {"sfdp",
        "digraph { K=0; n2 -> n1 [headlabel=\"H\"]; }"},
+      {"sfdp",
+       "digraph { smoothing=graph_dist; n0 -> n0; }"},
       /* more graphs that left a node nowhere */
   };
   /* What the engines say of these graphs is not what is looked at. */

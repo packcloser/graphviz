@@ -1354,6 +1354,15 @@ edit "${gv}/lib/sfdpgen/sfdpinit.c" \
   's/^    ctrl->K = late_double(g, agfindgraphattr(g, "K"), -1.0, 0.0);$/& if (ctrl->K <= 0) ctrl->K = -1.0;/' \
   '^    ctrl->K = late_double(g, agfindgraphattr(g, "K"), -1.0, 0.0); if (ctrl->K <= 0) ctrl->K = -1.0;$' tuneControl
 
+# sfdp's smoothing (lib/sfdpgen/post_process.c) averages each node's
+# distance to its neighbours and asserts that it has one. A node whose only
+# edges are loops has none, and the assertion stops the instance. Its
+# average is 0, which nothing reads: the weights are made between
+# neighbours.
+edit "${gv}/lib/sfdpgen/post_process.c" \
+  's/^    assert(nz > 0);$/    if (nz == 0) nz = 1;/' \
+  '^    if (nz == 0) nz = 1;$' smoothing 2
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count
