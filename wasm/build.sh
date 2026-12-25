@@ -1974,6 +1974,16 @@ edit "${gvlayout}" \
   's/^    int rc; gvusershape_layout_begins(); emit_once_reset(); user_shapes_layout_begins(); srand(1);$/& { unsigned short packcloser_fresh[3] = {0, 0, 0}; seed48(packcloser_fresh); }/' \
   '^    int rc; gvusershape_layout_begins(); emit_once_reset(); user_shapes_layout_begins(); srand(1); { unsigned short packcloser_fresh\[3\] = {0, 0, 0}; seed48(packcloser_fresh); }$' "gvLayoutJobs' drand48 state"
 
+# The test that keeps the orthogonal router off cells that overlap reads a
+# cell at a place so far that its height, or its width, is less than a
+# double can part there: top equals bottom, no cell overlaps another by a
+# strict test, and the router stops on an index past its list (upstream
+# stops on the same assertion). A cell with no width or no height is taken
+# as an overlap, and the edges are drawn straight with the usual warning.
+edit "${gv}/lib/neatogen/neatosplines.c" \
+  's/if (!isfinite(bb\[i\]\[0\]) || !isfinite(bb\[i\]\[1\]) || !isfinite(bb\[i\]\[2\]) || !isfinite(bb\[i\]\[3\])) { free(bb); return false; }/if (!isfinite(bb[i][0]) || !isfinite(bb[i][1]) || !isfinite(bb[i][2]) || !isfinite(bb[i][3]) || !(bb[i][0] < bb[i][2]) || !(bb[i][1] < bb[i][3])) { free(bb); return false; }/' \
+  '!isfinite(bb\[i\]\[3\]) || !(bb\[i\]\[0\] < bb\[i\]\[2\]) || !(bb\[i\]\[1\] < bb\[i\]\[3\])) { free(bb); return false; }' "a router cell with no width or height"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

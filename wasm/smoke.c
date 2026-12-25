@@ -4551,6 +4551,22 @@ static int one_graph_twice_one_drawing(GVC_t *gvc) {
   return 0;
 }
 
+/* splines=ortho after overlap removal left nodes near 1e17 points: a cell
+ * there has no height, the overlap test passed, and the router stopped. */
+static int ortho_over_cells_with_no_height(GVC_t *gvc) {
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int bad = drawn_at_numbers(
+      gvc, "neato",
+      "graph { splines=ortho; overlap=scale;"
+      " node [shape=box, width=\"0.1\", height=\"1.0\"];"
+      " f0 [pos=\"0.001,500000!\"]; f1 [pos=\"0.001000000036,500000!\"];"
+      " f2 [pos=\"0.001000000072,500000!\"]; z [pos=\"0,0!\"];"
+      " z2 [pos=\"0.000000000036,0!\"]; f0 -- f1; f1 -- f2; }",
+      0, "ortho over cells with no height");
+  agseterr(said);
+  return bad;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4656,7 +4672,8 @@ int main(void) {
       a_component_too_large_to_pack(gvc) != 0 ||
       a_label_placed_far_away(gvc) != 0 ||
       ortho_over_boxes_that_overlap(gvc) != 0 ||
-      one_graph_twice_one_drawing(gvc) != 0) {
+      one_graph_twice_one_drawing(gvc) != 0 ||
+      ortho_over_cells_with_no_height(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

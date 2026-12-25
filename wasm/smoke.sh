@@ -127,6 +127,7 @@
 # to place a label for a node past 1e16 points,
 # to draw splines=ortho over node boxes that overlap with a sep of 0.5,
 # to lay out one graph with places short of dim three times and compare,
+# to draw splines=ortho over nodes that overlap removal left near 1e17 points,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -263,4 +264,5 @@ echo "neato and fdp: a component too large to pack fails the layout with an erro
 echo "neato: a label for a node past 1e16 points is placed, and the layout ends"
 echo "neato: splines=ortho over node boxes that overlap, sep 0.5, is drawn with straight edges"
 echo "neato: one graph laid out three times in the instance gives one drawing"
+echo "neato: splines=ortho over cells with no height is drawn with straight edges"
 echo "the dot engine: 5 nodes laid out"
