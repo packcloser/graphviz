@@ -187,6 +187,7 @@ if [ "${nodes}" != 5 ] || [ "$(tail -n 1 "${work}/got.plain")" != stop ]; then
   exit 1
 fi
 echo "cgraph: an edge taken into a subgraph brings its nodes, nodes reordered twice are all walked, and nothing to copy is no failure"
+echo "cgraph: an undirected edge is taken into a subgraph by its ID with its nodes either way round"
 echo "agrelabel_node: a node a subgraph has is renamed in both, every edge is found, and the graph closes"
 echo "the dot engine: a rank filled past its room, by the first component or a later one, is an error, and the next layout runs"
 echo "the dot engine: a node of a rank its cluster does not have is an error, before the rank is read"

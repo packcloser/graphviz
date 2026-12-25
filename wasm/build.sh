@@ -216,6 +216,18 @@ edit "${gv}/lib/cgraph/edge.c" \
   '^  (void)agsubnode(g, agtail(e), 1); (void)agsubnode(g, aghead(e), 1); installedge(g, e);$' \
   "subedge's putting of a root's edge into a subgraph"
 
+# agidedge (lib/cgraph/edge.c) looks for the edge of an ID in the graph it is
+# given as (tail, head) and, when the graph is undirected, as (head, tail).
+# When the edge is to be made and the graph is a subgraph, it then asked the
+# root as (tail, head) alone: for `graph { subgraph s { x } a -- b }`,
+# agidedge(s, b, a, id, 1) answered NULL and took nothing in, where agedge, by
+# name, takes the edge in either way. The root is asked both ways when the
+# graph is undirected; in a directed graph (head, tail) stays another edge.
+edit "${gv}/lib/cgraph/edge.c" \
+  's/^    if (g != root \&\& (e = agfindedge_by_id(root, t, h, id))) {$/    if (g != root \&\& ((e = agfindedge_by_id(root, t, h, id)) || (agisundirected(g) \&\& (e = agfindedge_by_id(root, h, t, id))))) {/' \
+  '^    if (g != root && ((e = agfindedge_by_id(root, t, h, id)) || (agisundirected(g) && (e = agfindedge_by_id(root, h, t, id))))) {$' \
+  "agidedge's lookup of a root's edge"
+
 # agnodebefore (lib/cgraph/node.c) moves nodes one sequence number up, the
 # last of them past the last number given out, and left the count of numbers
 # given out where it was: the next node made, or the next call, got a number
