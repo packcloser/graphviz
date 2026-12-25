@@ -3777,6 +3777,51 @@ static int an_edge_taken_into_a_subgraph(void) {
   return 0;
 }
 
+/* A root's edge taken into a subgraph by its ID, the two nodes given the
+ * other way round: in an undirected graph it is the same edge, and agidedge
+ * asked the root one way alone and answered NULL. In a directed graph the
+ * other way round is another edge, and stays NULL. */
+static int an_edge_taken_in_either_way_round(void) {
+  static const struct {
+    const char *text;
+    int found;
+  } graphs[] = {
+      {"graph { subgraph s { x } a -- b }", 1},
+      {"digraph { subgraph s { x } a -> b }", 0},
+  };
+  for (size_t at = 0; at < sizeof(graphs) / sizeof(graphs[0]); at++) {
+    Agraph_t *graph = agmemread(graphs[at].text);
+    if (graph == NULL) {
+      fputs("edge either way: no graph read\n", stderr);
+      return 1;
+    }
+    Agraph_t *sub = agsubg(graph, "s", 0);
+    Agnode_t *a = agnode(graph, "a", 0);
+    Agnode_t *b = agnode(graph, "b", 0);
+    Agedge_t *ab = a != NULL && b != NULL ? agedge(graph, a, b, NULL, 0) : NULL;
+    if (sub == NULL || ab == NULL) {
+      fputs("edge either way: not the graph that was written\n", stderr);
+      return 1;
+    }
+    Agedge_t *taken = agidedge(sub, b, a, AGID(ab), 1);
+    const int want = graphs[at].found;
+    if ((taken != NULL) != want || agnedges(sub) != want ||
+        agnnodes(sub) != 1 + 2 * want || agnedges(graph) != 1 ||
+        (want && AGID(taken) != AGID(ab))) {
+      fprintf(stderr,
+              "edge either way: graph %zu has %d nodes and %d edges in the"
+              " subgraph, want %d and %d\n",
+              at, agnnodes(sub), agnedges(sub), 1 + 2 * want, want);
+      return 1;
+    }
+    if (agclose(graph) != 0) {
+      fputs("edge either way: the graph did not close\n", stderr);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* walked <graph>: the nodes agfstnode and agnxtnode give. */
 static int walked(Agraph_t *graph) {
   int count = 0;
@@ -3857,6 +3902,7 @@ static int nothing_to_copy_is_no_failure(void) {
 
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
+      an_edge_taken_in_either_way_round() != 0 ||
       nodes_reordered_twice() != 0 || nothing_to_copy_is_no_failure() != 0) {
     return 1;
   }
