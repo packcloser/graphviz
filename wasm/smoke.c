@@ -4691,6 +4691,38 @@ static int kk_models_file_lengths_by_node(GVC_t *gvc) {
   return bad;
 }
 
+/* fdp, packmode=aspect, three components: no places come back from the
+ * packing, and the bounding box was read through a null pointer. Address 0
+ * is the far end of the stack here, zeroes until something writes there, so
+ * the check writes there first: places read from it show in the box. */
+static int fdp_with_no_places_from_packing(GVC_t *gvc) {
+  Agraph_t *graph =
+      agmemread("graph { packmode=\"aspect\"; a -- b; c -- d; e; }");
+  volatile unsigned long zero = 0;
+  double *const low = (double *)zero;
+  for (int i = 0; i < 6; i++) {
+    low[i] = 1000.0 * (i + 1);
+  }
+  const int rc = graph == NULL ? -1 : gvLayout(gvc, graph, "fdp");
+  for (int i = 0; i < 6; i++) {
+    low[i] = 0;
+  }
+  if (rc != 0) {
+    fputs("fdp with no places from packing: no layout\n", stderr);
+    return 1;
+  }
+  const boxf bb = GD_bb(graph);
+  if (bb.LL.x != 0 || bb.LL.y != 0 || !(bb.UR.x > 0) || !(bb.UR.y > 0) ||
+      bb.UR.x > 400 || bb.UR.y > 400) {
+    fprintf(stderr, "fdp with no places from packing: box %g,%g,%g,%g\n",
+            bb.LL.x, bb.LL.y, bb.UR.x, bb.UR.y);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4802,7 +4834,8 @@ int main(void) {
       an_array_of_too_many_columns(gvc) != 0 ||
       ortho_over_a_tall_column(gvc) != 0 ||
       compound_falls_back_with_three_edges(gvc) != 0 ||
-      kk_models_file_lengths_by_node(gvc) != 0) {
+      kk_models_file_lengths_by_node(gvc) != 0 ||
+      fdp_with_no_places_from_packing(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

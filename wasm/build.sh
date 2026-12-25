@@ -2055,6 +2055,18 @@ edit "${gv}/lib/neatogen/neatoinit.c" \
   's/^	    i = AGSEQ(agtail(e));$/	    i = ND_id(agtail(e));/; s/^	    j = AGSEQ(aghead(e));$/	    j = ND_id(aghead(e));/' \
   '^	    [ij] = ND_id(ag[a-z]*(e));$' "mds_model's rows" 2
 
+# fdp packs the components of a graph with putGraphs, which answers no
+# places for packmode=aspect. finalCC
+# (lib/fdpgen/layout.c) then reads a place for each component through that
+# null pointer to work out the bounding box, though it tests the pointer
+# before it moves the nodes: upstream stops there on a read of address 0,
+# and a wasm instance reads whatever its memory holds at 0 and draws with
+# it. With no places the box is worked out as the nodes are moved, each
+# component where it is.
+edit "${gv}/lib/fdpgen/layout.c" \
+  's/^\( *\)pt = \*pp++;$/\1pt = pp ? *pp++ : (pointf){0};/' \
+  '^ *pt = pp ? \*pp++ : (pointf){0};$' "finalCC's places" 2
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
