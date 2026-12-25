@@ -420,3 +420,12 @@ table above: what stops or corrupts, and what the library drew worse than upstre
   the edge from `d` ends 1.78 inches from `b`, in the library and in `dot` 16.1.3 alike,
   number for number. Without `pack` the graph is drawn right. The error is the answer: a node
   belongs in one of the two.
+- `concentrate` and a cluster that lost a node to a rank set
+  ([packcloser/graphviz#195](https://github.com/packcloser/graphviz/issues/195)): the
+  cluster's box is sized before `concentrate` counts the cluster's ranks again, and it can end
+  at the centre of one of the cluster's own nodes. On
+  `digraph { concentrate=true; compound=true; subgraph cluster_0 { n3; n1; n0; } { rank=same; n2; n3; } n2 -> n2 [tailport=s]; n3 -> n0 [label="L", xlabel="X", constraint=false]; n1 -> n0 [xlabel="X"]; n0 -> n3 [weight=5]; }`
+  `dot` 16.1.3 gives the cluster the box `8,106.8,78,205.8` and puts `n0` at `43,106.8`, on
+  the box's lower side; without `concentrate` the box holds the node. Of 700 generated graphs
+  with clusters and `concentrate`, the library draws 27 with a box that cuts a node only when
+  `concentrate` is set, and `dot` 16.1.3 draws each of the 27 with the same cut.
