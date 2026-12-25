@@ -1433,7 +1433,11 @@ edit "${gv}/lib/common/utils.c" \
 # Whether a box is that thin turns on the last bit of a sum: 35 and
 # 35.000000000000007 are the two sides of one here, where an arm64 build,
 # which fuses a multiplication into an addition, has 35 twice and no such
-# box. The caller takes the count checkpath ends with.
+# box. The caller takes the count checkpath ends with, and gives it to the
+# path too: dot's recover_slack (lib/dotgen/dotsplines.c) walks the path's
+# boxes after the routing to give each virtual node the width of its box,
+# and with the count from before it could take a box left past the new end,
+# which the routing had not narrowed.
 edit "${gv}/lib/common/routespl.c" \
   's/^static int checkpath(size_t, boxf \*, path \*);$/& static size_t packcloser_boxn;/' \
   '^static int checkpath(size_t, boxf \*, path \*); static size_t packcloser_boxn;$' checkpath
@@ -1441,8 +1445,8 @@ edit "${gv}/lib/common/routespl.c" \
   's/^  const size_t boxn = pp->nbox;$/  size_t boxn = pp->nbox;/' \
   '^  size_t boxn = pp->nbox;$' routesplines_
 edit "${gv}/lib/common/routespl.c" \
-  's/^  if (checkpath(boxn, boxes, pp))$/  const int packcloser_bad = checkpath(boxn, boxes, pp); boxn = packcloser_boxn; if (packcloser_bad)/' \
-  '^  const int packcloser_bad = checkpath(boxn, boxes, pp); boxn = packcloser_boxn; if (packcloser_bad)$' routesplines_
+  's/^  if (checkpath(boxn, boxes, pp))$/  const int packcloser_bad = checkpath(boxn, boxes, pp); boxn = packcloser_boxn; pp->nbox = boxn; if (packcloser_bad)/' \
+  '^  const int packcloser_bad = checkpath(boxn, boxes, pp); boxn = packcloser_boxn; pp->nbox = boxn; if (packcloser_bad)$' routesplines_
 edit "${gv}/lib/common/routespl.c" \
   's/^  boxn = i;$/& packcloser_boxn = i;/' \
   '^  boxn = i; packcloser_boxn = i;$' checkpath
