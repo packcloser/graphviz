@@ -32,6 +32,10 @@ did; the patch files' comments still say so.
 
 | Change | Where | Why |
 | --- | --- | --- |
+| `late_double` takes a value that is infinite or not a number for no number | `lib/common/utils.c` (one line, `wasm/build.sh`) | `strtod` reads `inf` and `nan`, and the attribute's value went into arithmetic whose result the code that draws an arrow or sizes a polygon asserts is finite: `a -> b [arrowsize=inf]`, `a -> b [penwidth=nan]` and `a [shape=polygon, skew=inf]` each stopped the library. The attribute now has its default ([packcloser/graphviz#178](https://github.com/packcloser/graphviz/issues/178)) |
+| Compiled with `-fno-strict-float-cast-overflow` | `wasm/build.sh` (a compiler flag) | Graphviz turns a coordinate into an `int` in many places, 17 of them found by running generated graphs with sizes and positions past 2^31 through a build with clang's `float-cast-overflow` check: `lib/pack/pack.c`, `lib/common/shapes.c`, `lib/dotgen/position.c`, `lib/fdpgen/tlayout.c`, `lib/ortho/sgraph.c`, `lib/label/xlabels.c`, `lib/util/gv_math.h`. C leaves a conversion of a value an `int` cannot hold undefined. With the flag each is what wasm's instruction gives, the nearest `int` and 0 for what is not a number, wherever it is ([packcloser/graphviz#177](https://github.com/packcloser/graphviz/issues/177)) |
+| `xlhdxload` takes the nearest `int` for a middle past one | `lib/label/xlabels.c` (three lines, `wasm/build.sh`) | It asserted that the middle of what a label is placed for fits an `int`: `digraph { n1 [height=4294967296]; n1 -> n0 [label="L"]; }` stopped the library under neato and fdp. The middle only orders the labels ([packcloser/graphviz#177](https://github.com/packcloser/graphviz/issues/177)) |
+| `late_int` reads an integer into a `long long` | `lib/common/utils.c` (one line, `wasm/build.sh`) | It takes an integer past `INT_MAX` for unset, by a test on a `long`, which under wasm32 is an `int` and never past it: `a -> b [weight=4294967296]` had the largest weight there is where `dot` has 1, and network simplex, finding the weights' sum past an `int`, exited the instance ([packcloser/graphviz#179](https://github.com/packcloser/graphviz/issues/179)) |
 | `storeline` passes the number of spans stored so far as the old size | `lib/common/labels.c` (one line, `wasm/build.sh`) | It told `gv_recalloc` that one more span existed than did, so the span about to be filled was never zeroed: a label whose first line is empty freed a garbage layout pointer, which under wasm is an indirect call into nowhere |
 | `gvusershape_file_release` always closes the file | `lib/gvc/gvusershape.c` (one line, `wasm/build.sh`) | Graphviz keeps every image file it sizes open for the life of the process, closing after use only once 50 are open; a host file system pins an open file (Windows will not delete it). `gvusershape_file_access` reopens a closed file |
 | `webp_size` reads each of the three WebP layouts' canvas size from where the format keeps it | `lib/gvc/gvusershape.c` (`wasm/patches/webp-size.patch`) | It read the size from where only a plain lossy WebP keeps it: a lossless or extended one came out tens of thousands to hundreds of millions of points a side |
@@ -319,6 +323,18 @@ stays in it. Every row above is code `dot` is built from, unchanged.
   `digraph { node [shape=plaintext, fixedsize=true, label=""]; n0 [height=0.5, width=0.27]; n1 [height=1, width=1]; { rank=same; n0; n1; } n0:ne -> n1:e; }`
   `dot -Tplain` 16.1.3 writes `Error: lost n0 n1 edge` and stops on a segmentation fault,
   exit 139.
+
+- an attribute that is infinite or not a number
+  ([packcloser/graphviz#178](https://github.com/packcloser/graphviz/issues/178)): `dot`
+  16.1.3 writes `digraph { a -> b [arrowsize=inf] }`, `digraph { a -> b [penwidth=nan] }`
+  and `digraph { a [shape=polygon, skew=inf] }` as xdot and exits 0, where the library
+  stopped at an assertion on each. Why the two differ has not been looked into.
+
+- a label beside a node past an int
+  ([packcloser/graphviz#177](https://github.com/packcloser/graphviz/issues/177)):
+  `dot -Kneato -Txdot` 16.1.3 writes
+  `digraph { n1 [height=4294967296]; n1 -> n0 [label="L"]; }` and exits 0, where the
+  library stopped at the assertion. Why the two differ has not been looked into.
 
 No other row has been tried against `dot`.
 

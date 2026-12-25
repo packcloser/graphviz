@@ -87,6 +87,39 @@ edit "${gv}/lib/common/labels.c" \
   's/size_t oldsz = lp->u.txt.nspans + 1;/size_t oldsz = lp->u.txt.nspans;/' \
   'size_t oldsz = lp->u.txt.nspans;' storeline
 
+# late_double (lib/common/utils.c) reads a number with strtod, which reads
+# "inf" and "nan" as numbers: an arrowsize, a penwidth or a polygon's skew
+# that is one goes into arithmetic whose result the code that draws an arrow
+# or sizes a polygon asserts is a number, and the library, built with its
+# assertions, stops there. One that is no finite number is no number.
+edit "${gv}/lib/common/utils.c" \
+  's/^  if (p == endp)$/  if (p == endp || !isfinite(rv))/' \
+  '^  if (p == endp || !isfinite(rv))$' late_double
+
+# late_int (lib/common/utils.c) reads an integer into a long and takes one
+# past INT_MAX for unset. wasm32's long is an int: strtol stops at INT_MAX,
+# the test never holds, and a weight of 4294967296 is 2147483647 where
+# upstream's dot has 1; network simplex then finds the weights' sum past an
+# int and exits. Read into a long long, it is unset here too.
+edit "${gv}/lib/common/utils.c" \
+  's/^  long rv = strtol(p, &endp, 10);$/  long long rv = strtoll(p, \&endp, 10);/' \
+  '^  long long rv = strtoll(p, &endp, 10);$' late_int
+
+# xlhdxload (lib/label/xlabels.c) asserts that the middle of what a label is
+# placed for fits an int, and a node whose height is 4294967296 has its
+# middle past one: neato and fdp, which place an edge's label there, stopped.
+# The middle only orders the labels, so one past an int is the int nearest.
+xlabels="${gv}/lib/label/xlabels.c"
+edit "${xlabels}" \
+  's/^    assert(x >= INT_MIN && x <= INT_MAX);$/    const double px = fmax(INT_MIN, fmin(INT_MAX, x));/' \
+  '^    const double px = fmax(INT_MIN, fmin(INT_MAX, x));$' xlhdxload
+edit "${xlabels}" \
+  's/^    assert(y >= INT_MIN && y <= INT_MAX);$/    const double py = fmax(INT_MIN, fmin(INT_MAX, y));/' \
+  '^    const double py = fmax(INT_MIN, fmin(INT_MAX, y));$' xlhdxload
+edit "${xlabels}" \
+  's/^    const point pi = {.x = (int)x, .y = (int)y};$/    const point pi = {.x = (int)px, .y = (int)py};/' \
+  '^    const point pi = {.x = (int)px, .y = (int)py};$' xlhdxload
+
 # Graphviz keeps every image file it sizes open for the life of the process;
 # gvusershape_file_release always closes it, and gvusershape_file_access
 # opens it again when anything reads it. The changed line then reads as one
@@ -1227,8 +1260,15 @@ shared=(
   --target=wasm32-wasip1 -funsigned-char -fno-strict-aliasing
   -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_MMAN -D_WASI_EMULATED_PROCESS_CLOCKS
 )
+# -fno-strict-float-cast-overflow: Graphviz turns coordinates into ints in
+# many places (pack's grid, a polygon's sides, dot's and fdp's positions,
+# ortho's maze), and a size or a position a graph sets can put any of them
+# past an int, which C leaves undefined. With the flag each such conversion
+# is what wasm's own instruction gives: the nearest int, and 0 for what is
+# not a number.
 cflags=(
-  -g0 -Os "${shared[@]}" "--sysroot=${sdk}/share/wasi-sysroot"
+  -g0 -Os -fno-strict-float-cast-overflow "${shared[@]}"
+  "--sysroot=${sdk}/share/wasi-sysroot"
   "-ffile-prefix-map=${gv}=graphviz" "-ffile-prefix-map=${expat}=expat"
   -Wextra -Wno-format-security -Wno-bitwise-instead-of-logical
   -Wno-implicit-function-declaration
