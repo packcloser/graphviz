@@ -109,6 +109,7 @@
 # to write a vee whose arrowsize is 0 with points that are numbers,
 # to draw an edge whose arrowsize is too small for an arrowhead,
 # to get an error from neato for a layout that left a node at no number,
+# to get an error from dot for edge weights that sum past an int,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -227,4 +228,5 @@ echo "fdp: splines=compound routes an edge with no cluster in its way"
 echo "the dot engine: a vee with arrowsize=0 is written with points that are numbers"
 echo "the dot engine: an edge with an arrowsize too small for an arrowhead is drawn"
 echo "neato: a layout that leaves a node at a place that is no number fails with an error"
+echo "the dot engine: edge weights that sum past an int across a cut fail the layout with an error"
 echo "the dot engine: 5 nodes laid out"

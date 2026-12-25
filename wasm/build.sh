@@ -1697,6 +1697,31 @@ edit "${gv}/lib/common/postproc.c" \
   's/^  addXLabels(g);$/  if (packcloser_places(g)) addXLabels(g); else { extern int packcloser_layout_failed; if (!packcloser_layout_failed) agerrorf("a node or an edge has a place that is no number\\n"); packcloser_layout_failed = 1; }/' \
   '^  if (packcloser_places(g)) addXLabels(g); else { extern int packcloser_layout_failed; if (!packcloser_layout_failed) agerrorf("a node or an edge has a place that is no number\\n"); packcloser_layout_failed = 1; }$' "gv_postprocess' labels"
 
+# Network simplex (lib/common/ns.c) keeps, for an edge of its tree, the sum
+# of the weights of the edges that cross the cut it makes, in an int. x_cutval
+# checks the sum as it adds and, when it passes an int, says "overflow when
+# computing edge weight sum" and exits: under wasm the instance stops. x_val
+# and treeupdate add to the same sums and check nothing. The edits make every
+# one of the sums in 64 bits (packcloser_sum): past an int it reports that
+# error once and the layout has failed; leave_edge then finds no edge to
+# take out, so the ranking ends as the feasible one it had, and gvLayout
+# returns -1. Applied to ns.c as the patch above left it.
+edit "${gv}/lib/common/ns.c" \
+  's/^static int x_val(edge_t \*e, node_t \*v, int dir);$/static int packcloser_sum(long long wide) { extern int packcloser_layout_failed; if (wide > INT_MAX || wide < -INT_MAX) { if (!packcloser_layout_failed) agerrorf("overflow when computing edge weight sum\\n"); packcloser_layout_failed = 1; return 0; } return (int)wide; } &/' \
+  '^static int packcloser_sum(long long wide) { .* return (int)wide; } static int x_val(edge_t \*e, node_t \*v, int dir);$' "ns.c's declaration of x_val"
+edit "${gv}/lib/common/ns.c" \
+  's/^    if (sadd_overflow(sum, x_val(e, v, dir), &sum)) {$/    if ((sum = packcloser_sum((long long)sum + x_val(e, v, dir))), false) {/' \
+  '^    if ((sum = packcloser_sum((long long)sum + x_val(e, v, dir))), false) {$' "x_cutval's sums" 2
+edit "${gv}/lib/common/ns.c" \
+  's/^    rv -= ED_weight(e);$/    rv = packcloser_sum((long long)rv - ED_weight(e));/' \
+  '^    rv = packcloser_sum((long long)rv - ED_weight(e));$' "x_val's difference"
+edit "${gv}/lib/common/ns.c" \
+  's/^      ED_cutvalue(e) \([-+]\)= cutvalue;$/      ED_cutvalue(e) = packcloser_sum((long long)ED_cutvalue(e) \1 cutvalue);/' \
+  '^      ED_cutvalue(e) = packcloser_sum((long long)ED_cutvalue(e) [-+] cutvalue);$' "treeupdate's sums" 2
+edit "${gv}/lib/common/ns.c" \
+  's/^static edge_t \*leave_edge(network_simplex_ctx_t \*ctx) {$/& extern int packcloser_layout_failed; if (packcloser_layout_failed) return NULL;/' \
+  '^static edge_t \*leave_edge(network_simplex_ctx_t \*ctx) { extern int packcloser_layout_failed; if (packcloser_layout_failed) return NULL;$' leave_edge
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
