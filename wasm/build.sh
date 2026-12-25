@@ -1649,6 +1649,15 @@ edit "${gv}/lib/neatogen/sgd.c" \
   's|^      const double r_x = r \* dx;$|      const double r_x = mag == 0 ? -mu * terms[ij].d / 2 : r * dx;|' \
   '^      const double r_x = mag == 0 ? -mu \* terms\[ij\]\.d / 2 : r \* dx;$' "sgd's step along x"
 
+# fdp's splines=compound (lib/fdpgen/clusteredges.c) routes an edge round the
+# clusters between its ends, and takes the first of them from a list that is
+# empty when there is none: an assertion, for any edge of a graph with no
+# cluster. No first of an empty list is asked for; the edge is routed round
+# nothing.
+edit "${gv}/lib/fdpgen/clusteredges.c" \
+  's/LIST_FRONT(&objl)/(LIST_IS_EMPTY(\&objl) ? NULL : LIST_FRONT(\&objl))/g' \
+  '(LIST_IS_EMPTY(&objl) ? NULL : LIST_FRONT(&objl))' "compoundEdges' obstacles" 3
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
