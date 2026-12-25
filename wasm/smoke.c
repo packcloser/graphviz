@@ -3900,6 +3900,75 @@ static int nothing_to_copy_is_no_failure(void) {
   return 0;
 }
 
+/* A graph read, laid out with no error and written: every node at a place
+ * that is a number, every edge with a line of such places, nothing written
+ * as "nan", and, where asked, no two nodes at one place. */
+static int drawn_at_numbers(GVC_t *gvc, const char *engine, const char *text,
+                            int apart, const char *what) {
+  Agraph_t *graph = agmemread(text);
+  if (graph == NULL) {
+    fprintf(stderr, "%s: no graph read\n", what);
+    return 1;
+  }
+  agreseterrors();
+  if (gvLayout(gvc, graph, engine) != 0 || agreseterrors() != 0) {
+    fprintf(stderr, "%s: no layout\n", what);
+    return 1;
+  }
+  for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+    if (!isfinite(ND_coord(n).x) || !isfinite(ND_coord(n).y)) {
+      fprintf(stderr, "%s: a node at no number\n", what);
+      return 1;
+    }
+    for (Agnode_t *m = agnxtnode(graph, n); apart && m != NULL;
+         m = agnxtnode(graph, m)) {
+      if (ND_coord(n).x == ND_coord(m).x && ND_coord(n).y == ND_coord(m).y) {
+        fprintf(stderr, "%s: two nodes at one place\n", what);
+        return 1;
+      }
+    }
+    for (Agedge_t *e = agfstout(graph, n); e != NULL; e = agnxtout(graph, e)) {
+      if (ED_spl(e) == NULL || ED_spl(e)->size == 0) {
+        fprintf(stderr, "%s: an edge not drawn\n", what);
+        return 1;
+      }
+      for (size_t b = 0; b < ED_spl(e)->size; b++) {
+        for (size_t p = 0; p < ED_spl(e)->list[b].size; p++) {
+          if (!isfinite(ED_spl(e)->list[b].list[p].x) ||
+              !isfinite(ED_spl(e)->list[b].list[p].y)) {
+            fprintf(stderr, "%s: an edge through no number\n", what);
+            return 1;
+          }
+        }
+      }
+    }
+  }
+  char *data = NULL;
+  size_t length = 0;
+  if (gvRenderData(gvc, graph, "svg", &data, &length) != 0 || length == 0) {
+    fprintf(stderr, "%s: not written\n", what);
+    return 1;
+  }
+  if (strstr(data, "nan") != NULL) {
+    fprintf(stderr, "%s: written with a place that is no number\n", what);
+    return 1;
+  }
+  gvFreeRenderData(data);
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
+/* neato's mode=sgd asserted it made a term for every pair of nodes: it makes
+ * none for two with no path between them, and a graph in two pieces with a
+ * pinned node stopped there. */
+static int sgd_in_more_than_one_piece(GVC_t *gvc) {
+  return drawn_at_numbers(
+      gvc, "neato",
+      "graph { mode=sgd; a [pos=\"0,1!\"]; b; c [pos=\"2,0!\"]; b -- a; }", 0,
+      "sgd in more than one piece");
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -3981,7 +4050,8 @@ int main(void) {
       a_weight_past_a_million_kept(gvc) != 0 ||
       no_edge_lost_to_a_thin_box(gvc) != 0 ||
       a_layout_given_up_is_not_drawn(gvc) != 0 ||
-      concentrate_with_a_cluster_rank_of_no_node(gvc) != 0) {
+      concentrate_with_a_cluster_rank_of_no_node(gvc) != 0 ||
+      sgd_in_more_than_one_piece(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

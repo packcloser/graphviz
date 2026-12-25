@@ -1629,6 +1629,15 @@ edit "${gv}/lib/dotgen/dotsplines.c" \
   's/^  dot_init_node_edge(auxg);$/  { const agerrlevel_t said = agseterr(AGMAX); dot_init_node_edge(auxg); agseterr(said); }/' \
   '^  { const agerrlevel_t said = agseterr(AGMAX); dot_init_node_edge(auxg); agseterr(said); }$' make_flat_adj_edges
 
+# neato's mode=sgd (lib/neatogen/sgd.c) counts the terms it will make, one
+# for each pair of a node that is not pinned and another, and asserts that it
+# made as many. It makes one only for a pair with a path between them: a graph
+# in more than one piece, with a pinned node, makes fewer, and the assertion
+# stopped the instance. The terms made are the count.
+edit "${gv}/lib/neatogen/sgd.c" \
+  's/^  assert(offset == n_terms);$/  n_terms = offset;/' \
+  '^  n_terms = offset;$' "sgd's count of its terms"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
