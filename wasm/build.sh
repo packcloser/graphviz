@@ -419,14 +419,20 @@ apply pack-failed.patch "${gv}/lib/dotgen/dotinit.c" d3a0330bafc3a607863e280584d
 # and dot_compute_bb read the root's rank -1 for its box. dot_scan_ranks
 # leaves a graph with no node the ranks it had, and rebuild_vlists, which
 # fails a rank with no leader, gives such a cluster's ranks no nodes instead.
+# A cluster that still has nodes can have a rank with none as well: a rank
+# set took its node of that rank, or the rank is one an edge's label stands
+# in. `digraph { concentrate=true; subgraph cluster_1 { n3; n2; n3 -> n6; }
+# { rank=same; n1; n2; } n2 -> n1; n5 -> n3; n1 -> n5 [label="L"]; n2 -> n3
+# [label="L"]; }` failed there, in upstream's dot too. Any rank of a cluster
+# with no leader has no nodes.
 # After merged-free.patch, which is applied to conc.c by digest.
 edit "${gv}/lib/dotgen/rank.c" \
   's/^  node_t \*n, \*leader = NULL;$/& if (agfstnode(g) == NULL) return;/' \
   '^  node_t \*n, \*leader = NULL; if (agfstnode(g) == NULL) return;$' \
   "dot_scan_ranks' start"
 edit "${gv}/lib/dotgen/conc.c" \
-  's/^    if (lead == NULL) {$/    if (lead == NULL \&\& agfstnode(g) == NULL) { GD_rank(g)[r].n = 0; continue; } if (lead == NULL) {/' \
-  '^    if (lead == NULL && agfstnode(g) == NULL) { GD_rank(g)\[r\]\.n = 0; continue; } if (lead == NULL) {$' \
+  's/^    if (lead == NULL) {$/    if (lead == NULL) { GD_rank(g)[r].n = 0; continue; } if (lead == NULL) {/' \
+  '^    if (lead == NULL) { GD_rank(g)\[r\]\.n = 0; continue; } if (lead == NULL) {$' \
   "rebuild_vlists' test of a rank's leader"
 
 # With concentrate, class2 (lib/dotgen/class2.c) marks an edge it merges into
