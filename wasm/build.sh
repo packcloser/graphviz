@@ -2101,6 +2101,42 @@ edit "${gv}/lib/neatogen/neatoinit.c" \
   's|^	    /\* cleanup and remove component subgraphs \*/$|& if (n_cc <= 1) { free_scan_graph(g); GD_neato_nlist(g) = NULL; GD_dist(g) = NULL; GD_spring(g) = NULL; GD_sum_t(g) = NULL; }|' \
   '^	    /\* cleanup and remove component subgraphs \*/ if (n_cc <= 1) { free_scan_graph(g); GD_neato_nlist(g) = NULL; GD_dist(g) = NULL; GD_spring(g) = NULL; GD_sum_t(g) = NULL; }$' "neato_layout's clean-up"
 
+# neato's mode=sgd (lib/neatogen/sgd.c) takes its first step sizes from the
+# weight of its first term before it looks at how many terms it made. A
+# graph, or a component of one laid out apart, of two nodes or more with
+# every node pinned makes none: the list is an allocation of no size, and the
+# read is past its end (upstream reads the same). With no term there is no
+# step to size.
+edit "${gv}/lib/neatogen/sgd.c" \
+  's/^  float w_min = terms\[0\]\.w, w_max = terms\[0\]\.w;$/  float w_min = n_terms > 0 ? terms[0].w : 1, w_max = w_min;/' \
+  '^  float w_min = n_terms > 0 ? terms\[0\]\.w : 1, w_max = w_min;$' "sgd's first term"
+
+# neato_cleanup_graph (lib/neatogen/neatoinit.c) frees the node list and the
+# tables a layout kept on the root only when Pack, a variable of the file,
+# says packing is off; Pack holds what the last layout set, not what this
+# graph was laid out with, and 0, which reads as packing on, before any
+# layout set it. A graph laid out with packing off and freed after another
+# was laid out with packing on kept them (568 bytes for three nodes under
+# mode=KK), and so did every nop layout that no layout with packing off came
+# before; upstream leaks the same. They are freed whatever the last layout
+# was: a root that keeps none holds null pointers.
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  '/^static void neato_cleanup_graph/,/^}/s,^    if (Nop || Pack < 0) {$,    { /* whatever the last layout set */,' \
+  '^    { /\* whatever the last layout set \*/$' "neato_cleanup_graph's test"
+
+# neato's majorization can leave nodes at places that are no numbers (two
+# nodes pinned at one place, far from the rest), and what removes overlaps
+# runs next (removeOverlapWith, lib/neatogen/adjust.c): the Voronoi
+# adjustment, which is what overlap=prism and overlap=false come to in this
+# build, never ends on such places. Upstream's own build ends, then stops in
+# the label code. The layout fails with the error for such a place before
+# any adjustment looks at it: overlap=ortho and its kin, which moved every
+# node of such a layout to a place that is a number and drew it, are refused
+# with the rest.
+edit "${gv}/lib/neatogen/adjust.c" \
+  's/^    int nret = normalize (G);$/    for (node_t *packcloser_n = agfstnode(G); packcloser_n; packcloser_n = agnxtnode(G, packcloser_n)) { if (!isfinite(ND_pos(packcloser_n)[0]) || !isfinite(ND_pos(packcloser_n)[1])) { extern int packcloser_layout_failed; if (!packcloser_layout_failed) agerrorf("a node or an edge has a place that is no number\\n"); packcloser_layout_failed = 1; return 0; } }&/' \
+  '^    for (node_t \*packcloser_n = agfstnode(G); .* packcloser_layout_failed = 1; return 0; } }    int nret = normalize (G);$' "removeOverlapWith's start"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
