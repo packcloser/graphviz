@@ -1658,6 +1658,17 @@ edit "${gv}/lib/fdpgen/clusteredges.c" \
   's/LIST_FRONT(&objl)/(LIST_IS_EMPTY(\&objl) ? NULL : LIST_FRONT(\&objl))/g' \
   '(LIST_IS_EMPTY(&objl) ? NULL : LIST_FRONT(&objl))' "compoundEdges' obstacles" 3
 
+# A crow's width and the width of its shaft are worked out over arrowsize
+# (arrow_type_crow0, lib/common/arrows.c): with arrowsize=0 that is over 0,
+# and a vee, which is a crow turned round, was written with points that are
+# "nan". With no size there is nothing to widen.
+edit "${gv}/lib/common/arrows.c" \
+  's/^    if (penwidth > 4 \* arrowsize && (flag & ARR_MOD_INV))$/    if (arrowsize != 0 \&\& penwidth > 4 * arrowsize \&\& (flag \& ARR_MOD_INV))/' \
+  '^    if (arrowsize != 0 && penwidth > 4 \* arrowsize && (flag & ARR_MOD_INV))$' "a crow's width"
+edit "${gv}/lib/common/arrows.c" \
+  's/^    if (penwidth > 1 && (flag & ARR_MOD_INV))$/    if (arrowsize != 0 \&\& penwidth > 1 \&\& (flag \& ARR_MOD_INV))/' \
+  '^    if (arrowsize != 0 && penwidth > 1 && (flag & ARR_MOD_INV))$' "a crow's shaft"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

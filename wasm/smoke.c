@@ -4003,6 +4003,22 @@ static int fdp_compound_with_nothing_in_the_way(GVC_t *gvc) {
   return 0;
 }
 
+/* A vee, a crow turned round, with arrowsize=0: its width is worked out
+ * over the size, and its points were written as "nan". */
+static int a_vee_of_no_size(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { a -> b [arrowhead=vee, arrowsize=0]; }",
+      "digraph { edge [dir=both, arrowsize=0, penwidth=30]; a -> b"
+      " [arrowhead=ovee, arrowtail=vee]; b -> b [arrowhead=lvee]; }",
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    if (drawn_at_numbers(gvc, "dot", graphs[k], 0, "a vee of no size") != 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4087,7 +4103,8 @@ int main(void) {
       concentrate_with_a_cluster_rank_of_no_node(gvc) != 0 ||
       sgd_in_more_than_one_piece(gvc) != 0 ||
       sgd_two_nodes_at_one_place(gvc) != 0 ||
-      fdp_compound_with_nothing_in_the_way(gvc) != 0) {
+      fdp_compound_with_nothing_in_the_way(gvc) != 0 ||
+      a_vee_of_no_size(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
