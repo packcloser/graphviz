@@ -1814,6 +1814,15 @@ edit "${gv}/lib/neatogen/stress.c" \
   's/^		directions\[k\]\[k\] = 1;$/		if (k < subspace_dim) directions[k][k] = 1;/' \
   '^		if (k < subspace_dim) directions\[k\]\[k\] = 1;$' "the smart start's axes"
 
+# neato -n2 keeps the lines a graph's edges came with. When it moves the
+# nodes, for a ratio, it drops them (freeEdgeInfo, lib/neatogen/neatoinit.c)
+# and with them freed every edge's labels, which the edge still held: the
+# labels were then placed, written, and freed again with the layout. What is
+# dropped of a label is its place.
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  '/^static void freeEdgeInfo/,/^}/s/^	    free_label(ED_\([a-z_]*\)(e));$/	    if (ED_\1(e)) ED_\1(e)->set = false;/' \
+  '^	    if (ED_[a-z_]*(e)) ED_[a-z_]*(e)->set = false;$' "freeEdgeInfo's labels" 4
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

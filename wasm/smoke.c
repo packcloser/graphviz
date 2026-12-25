@@ -4341,6 +4341,24 @@ static int more_dimensions_than_nodes(GVC_t *gvc) {
   return 0;
 }
 
+/* neato -n2 moving the nodes for a ratio freed the labels of every edge and
+ * left the edges holding them, to be used and freed again. */
+static int nop_keeps_labels_it_moves(GVC_t *gvc) {
+  extern int Nop;
+  int bad = 0;
+  Nop = 2;
+  for (int round = 0; round < 3 && !bad; round++) {
+    bad = drawn_at_numbers(
+        gvc, "neato",
+        "graph { ratio=2; n0 [pos=\"100,0.5\"]; n1 [pos=\"72,999999\"];"
+        " n1 -- n1; n0 -- n0 [pos=\"10,0 100,0 10,8 50,1\", taillabel=\"T\","
+        " label=\"L\"]; }",
+        0, "neato -n2 keeps the labels it moves");
+  }
+  Nop = 0;
+  return bad;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4437,7 +4455,8 @@ int main(void) {
       a_root_is_not_its_subgraph(gvc) != 0 ||
       a_path_that_was_not_found(gvc) != 0 ||
       a_sep_past_a_least_length(gvc) != 0 ||
-      more_dimensions_than_nodes(gvc) != 0) {
+      more_dimensions_than_nodes(gvc) != 0 ||
+      nop_keeps_labels_it_moves(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
