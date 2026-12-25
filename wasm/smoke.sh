@@ -211,4 +211,5 @@ echo "the other engines: graphs that left a node at no number laid out, every no
 echo "the fdp engine: a graph whose overlaps are removed laid out and freed twenty-five times, and no block is left"
 echo "the dot and fdp engines: a weight past a million is laid out as a million"
 echo "the dot engine: edges that share ends between two neighbours in a rank are all drawn"
+echo "the dot engine: a packed layout given up is not written, and the next layout is"
 echo "the dot engine: 5 nodes laid out"
