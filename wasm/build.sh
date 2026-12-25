@@ -1669,6 +1669,19 @@ edit "${gv}/lib/common/arrows.c" \
   's/^    if (penwidth > 1 && (flag & ARR_MOD_INV))$/    if (arrowsize != 0 \&\& penwidth > 1 \&\& (flag \& ARR_MOD_INV))/' \
   '^    if (arrowsize != 0 && penwidth > 1 && (flag & ARR_MOD_INV))$' "a crow's shaft"
 
+# An arrowhead's size is arrowsize times a length, and its shape is worked
+# out from points that far apart: for an arrowsize too small to tell two such
+# points apart the shape has no width, or an angle that is none, and two
+# assertions of lib/common/arrows.c stopped the instance (1e-15 with a crow,
+# 1e-33 with a triangle). An arrowsize below a ten-thousandth is 0, which is
+# no arrowhead: it is one too small to see.
+edit "${gv}/lib/common/arrows.c" \
+  's/^    const double arrowsize = late_double(e, E_arrowsz, 1\.0, 0\.0);$/    const double arrowsize = late_double(e, E_arrowsz, 1.0, 0.0) < 1e-4 ? 0 : late_double(e, E_arrowsz, 1.0, 0.0);/' \
+  '^    const double arrowsize = late_double(e, E_arrowsz, 1\.0, 0\.0) < 1e-4 ? 0 : late_double(e, E_arrowsz, 1\.0, 0\.0);$' "arrowEndClip's arrowsize"
+edit "${gv}/lib/common/emit.c" \
+  's/^    arrowsize = late_double(e, E_arrowsz, 1\.0, 0\.0);$/    arrowsize = late_double(e, E_arrowsz, 1.0, 0.0) < 1e-4 ? 0 : late_double(e, E_arrowsz, 1.0, 0.0);/' \
+  '^    arrowsize = late_double(e, E_arrowsz, 1\.0, 0\.0) < 1e-4 ? 0 : late_double(e, E_arrowsz, 1\.0, 0\.0);$' "emit_edge_graphics' arrowsize"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
