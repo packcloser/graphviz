@@ -4290,6 +4290,36 @@ static int a_root_is_not_its_subgraph(GVC_t *gvc) {
   return 0;
 }
 
+/* The walk back along a path that was not found read before its array and
+ * did not end. */
+static int a_path_that_was_not_found(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph { splines=compound; overlap=prism;"
+      " n3 [pos=\"0,1e6\", width=1000];"
+      " n1 -> n0 [label=\"L\"]; n3 -> n1 [label=\"L\"]; n0 -> n2;"
+      " n3 -> n0 [lp=\"100,1e6\"]; }");
+  if (graph == NULL) {
+    fputs("a path that was not found: no graph read\n", stderr);
+    return 1;
+  }
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int refused = gvLayout(gvc, graph, "fdp") != 0;
+  agreseterrors();
+  agseterr(said);
+  for (Agnode_t *n = agfstnode(graph); !refused && n != NULL;
+       n = agnxtnode(graph, n)) {
+    for (Agedge_t *e = agfstout(graph, n); e != NULL; e = agnxtout(graph, e)) {
+      if (ED_spl(e) == NULL) {
+        fputs("a path that was not found: an edge not drawn\n", stderr);
+        return 1;
+      }
+    }
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4383,7 +4413,8 @@ int main(void) {
       a_failed_nop_leaves_inches(gvc) != 0 ||
       twopi_root_that_is_no_node(gvc) != 0 ||
       no_node_leaves_no_block(gvc) != 0 ||
-      a_root_is_not_its_subgraph(gvc) != 0) {
+      a_root_is_not_its_subgraph(gvc) != 0 ||
+      a_path_that_was_not_found(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

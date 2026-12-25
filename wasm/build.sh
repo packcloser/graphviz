@@ -1786,6 +1786,17 @@ edit "${gvlayout}" \
   's/^    (void)gvc; agdelrec(g, "packcloser_gave_up");$/& agdelrec(g, "packcloser_laid_out");/' \
   '^    (void)gvc; agdelrec(g, "packcloser_gave_up"); agdelrec(g, "packcloser_laid_out");$' "gvFreeLayout's marks"
 
+# Pobspath (lib/pathplan/cvt.c) walks the shortest path back from its end,
+# node to node, until it is at its start. When no path was found the end has
+# no node before it, -1: the walk read before the array, and went on for as
+# long as what it read sent it, a stop or a layout that does not end (fdp's
+# splines=compound and neato, for nodes whose boxes take in another's
+# place). A walk that leaves the array or passes every node is no path, and
+# the two ends are joined by a line.
+edit "${gv}/lib/pathplan/cvt.c" \
+  's/^    dad = makePath(p0, poly0, ptvis0, p1, poly1, ptvis1, config);$/& { int steps = 0; for (i = dad[config->N]; i != config->N + 1; i = dad[i]) if (i < 0 || i > config->N + 1 || ++steps > config->N + 2) { dad[config->N] = config->N + 1; break; } }/' \
+  '^    dad = makePath(p0, poly0, ptvis0, p1, poly1, ptvis1, config); { int steps = 0; for (i = dad\[config->N\]; i != config->N + 1; i = dad\[i\]) if (i < 0 || i > config->N + 1 || ++steps > config->N + 2) { dad\[config->N\] = config->N + 1; break; } }$' Pobspath
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

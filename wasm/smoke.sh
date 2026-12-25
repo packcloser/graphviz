@@ -115,6 +115,7 @@
 # to lay out under twopi one node with a root that names none,
 # to lay out under neato and fdp a graph with no node and leave no block,
 # to refuse to write a root of which only a subgraph was laid out,
+# to come back from fdp's splines=compound when a path is not found,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -239,4 +240,5 @@ echo "neato: places are read in inches after a -n layout that failed"
 echo "twopi: a graph of one node whose root names no node is laid out"
 echo "neato and fdp: a graph with no node and splines=polyline leaves no block"
 echo "gvc: a root is not written for the layout of one of its subgraphs"
+echo "fdp: a layout ends when splines=compound finds no path for an edge"
 echo "the dot engine: 5 nodes laid out"
