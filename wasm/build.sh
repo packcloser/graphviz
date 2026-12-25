@@ -1638,6 +1638,17 @@ edit "${gv}/lib/neatogen/sgd.c" \
   's/^  assert(offset == n_terms);$/  n_terms = offset;/' \
   '^  n_terms = offset;$' "sgd's count of its terms"
 
+# sgd moves two nodes along the line between them, by a share of how far
+# apart they are over that distance: for two nodes at one place that is 0 over
+# 0, and both got places that are no numbers, then every edge at them. Two
+# nodes at one place are moved apart along x.
+edit "${gv}/lib/neatogen/sgd.c" \
+  's|^      const double r = (mu \* (mag - terms\[ij\]\.d)) / (2 \* mag);$|      const double r = mag == 0 ? 0 : (mu * (mag - terms[ij].d)) / (2 * mag);|' \
+  '^      const double r = mag == 0 ? 0 : (mu \* (mag - terms\[ij\]\.d)) / (2 \* mag);$' "sgd's step for a pair"
+edit "${gv}/lib/neatogen/sgd.c" \
+  's|^      const double r_x = r \* dx;$|      const double r_x = mag == 0 ? -mu * terms[ij].d / 2 : r * dx;|' \
+  '^      const double r_x = mag == 0 ? -mu \* terms\[ij\]\.d / 2 : r \* dx;$' "sgd's step along x"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

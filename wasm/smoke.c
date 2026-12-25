@@ -3969,6 +3969,24 @@ static int sgd_in_more_than_one_piece(GVC_t *gvc) {
       "sgd in more than one piece");
 }
 
+/* sgd's step for two nodes at one place was 0 over 0: both got places that
+ * are no numbers, and with a label on an edge the label placer stopped. */
+static int sgd_two_nodes_at_one_place(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "graph { mode=sgd; a [pos=\"1,8\"]; b [pos=\"1,8!\"]; a -- b [len=3]; }",
+      "graph { splines=true; mode=sgd; a [pos=\"1,8\"]; b [pos=\"1,8!\"];"
+      " b -- b [headlabel=\"H\"]; b -- b [label=\"L\", xlabel=\"X\"];"
+      " a -- b [xlabel=\"X\", len=3]; }",
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    if (drawn_at_numbers(gvc, "neato", graphs[k], 1,
+                         "sgd, two nodes at one place") != 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4051,7 +4069,8 @@ int main(void) {
       no_edge_lost_to_a_thin_box(gvc) != 0 ||
       a_layout_given_up_is_not_drawn(gvc) != 0 ||
       concentrate_with_a_cluster_rank_of_no_node(gvc) != 0 ||
-      sgd_in_more_than_one_piece(gvc) != 0) {
+      sgd_in_more_than_one_piece(gvc) != 0 ||
+      sgd_two_nodes_at_one_place(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

@@ -104,6 +104,7 @@
 # graphs with every block handed out counted and none left, to lay out under
 # the other engines graphs that left a node at a place that is no number,
 # to lay out under neato's mode=sgd a graph in two pieces with a pinned node,
+# and one with two nodes given one place,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -217,4 +218,5 @@ echo "the dot engine: edges that share ends between two neighbours in a rank are
 echo "the dot engine: a packed layout given up is not written, and the next layout is"
 echo "the dot engine: concentrate lays out a cluster with a rank that has no node of its"
 echo "neato: mode=sgd lays out a graph in more than one piece with a pinned node"
+echo "neato: mode=sgd moves two nodes given one place apart"
 echo "the dot engine: 5 nodes laid out"
