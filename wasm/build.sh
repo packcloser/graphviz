@@ -1410,6 +1410,20 @@ edit "${gv}/lib/neatogen/adjust.c" \
   '/^static void sortSites/,/^}/s/^	ip->verts = NULL;$/	free(ip->verts); ip->verts = NULL;/' \
   '^	free(ip->verts); ip->verts = NULL;$' sortSites
 
+# A number past a million is no number here, and an integer past a million is
+# unset (numbers.c, late_int above). For an edge's weight that changes a
+# drawing upstream makes: `digraph { a -> b [weight=2000000]; a -> c; b -> d;
+# c -> d [weight=5]; }` has a straight above b there, and had it between b
+# and c here, the weight taken for 1. A weight past a million is a million:
+# late_int gives that for one an int holds, and late_double reads a weight
+# with numbers.c's gv_weight.
+edit "${gv}/lib/common/utils.c" \
+  's/^  if (p == endp || rv > 1000000)$/  if (attr == E_weight \&\& p != endp \&\& rv > 1000000 \&\& rv <= INT_MAX) return 1000000; if (p == endp || rv > 1000000)/' \
+  '^  if (attr == E_weight && p != endp && rv > 1000000 && rv <= INT_MAX) return 1000000; if (p == endp || rv > 1000000)$' late_int
+edit "${gv}/lib/common/utils.c" \
+  's/^  double rv = strtod(p, \&endp);$/  extern double gv_weight(const char *, char **); double rv = attr == E_weight ? gv_weight(p, \&endp) : strtod(p, \&endp);/' \
+  '^  extern double gv_weight(const char \*, char \*\*); double rv = attr == E_weight ? gv_weight(p, &endp) : strtod(p, &endp);$' late_double
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count
