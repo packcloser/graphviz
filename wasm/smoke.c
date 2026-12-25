@@ -4595,6 +4595,19 @@ static int a_ratio_on_no_node(GVC_t *gvc) {
   return 0;
 }
 
+/* packmode=array with a thousand million columns, then rows: a width or a
+ * height was allocated for each, and the allocator exited the instance. */
+static int an_array_of_too_many_columns(GVC_t *gvc) {
+  return drawn_at_numbers(
+             gvc, "neato",
+             "graph { packmode=\"array_c1000000000\"; a -- b; c; }", 0,
+             "an array of too many columns") != 0 ||
+         drawn_at_numbers(
+             gvc, "twopi",
+             "graph { packmode=\"array_r2147483647\"; a -- b; c; d; }", 0,
+             "an array of too many rows");
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4702,7 +4715,8 @@ int main(void) {
       ortho_over_boxes_that_overlap(gvc) != 0 ||
       one_graph_twice_one_drawing(gvc) != 0 ||
       ortho_over_cells_with_no_height(gvc) != 0 ||
-      a_ratio_on_no_node(gvc) != 0) {
+      a_ratio_on_no_node(gvc) != 0 ||
+      an_array_of_too_many_columns(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

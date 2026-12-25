@@ -1993,6 +1993,17 @@ edit "${gv}/lib/neatogen/neatosplines.c" \
   's/^	if (GD_drawing(g)->ratio_kind == R_FILL) {$/	if (!(GD_bb(g).UR.x > 0) || !(GD_bb(g).UR.y > 0)) return translated; if (GD_drawing(g)->ratio_kind == R_FILL) {/' \
   '^	if (!(GD_bb(g).UR.x > 0) || !(GD_bb(g).UR.y > 0)) return translated; if (GD_drawing(g)->ratio_kind == R_FILL) {$' "the ratio of a drawing with no size"
 
+# packmode=array_c<n> or array_r<n> asks for n rows or columns, and
+# arrayRects (lib/pack/pack.c) allocates a width or a height for each: a
+# count near a thousand million is more than a 32-bit instance has, and the
+# allocator exits it (upstream, with 64-bit addresses, allocates the lot and
+# draws). Rows and columns past the number of components stay empty and
+# take no room, so the count is held to that number: the drawing is the one
+# upstream gives.
+edit "${gv}/lib/pack/pack.c" \
+  's/^  sz = pinfo->sz;$/& if (ng > 0 \&\& sz > 0 \&\& (size_t)sz > ng) sz = (int)ng;/' \
+  '^  sz = pinfo->sz; if (ng > 0 && sz > 0 && (size_t)sz > ng) sz = (int)ng;$' "arrayRects' count of rows or columns"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
