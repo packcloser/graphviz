@@ -3382,6 +3382,48 @@ static int dot_leaves_no_block(GVC_t *gvc) {
   return 0;
 }
 
+/* A layout dot gave up is no layout: gvLayout says so, nothing is written
+ * from it, and the next layout runs. A packed one was written with nodes dot
+ * never reached, through no function. */
+static int a_layout_given_up_is_not_drawn(GVC_t *gvc) {
+  static const char text[] =
+      "digraph { pack=8; subgraph cluster_0 { n1; n0; n3; } subgraph cluster_1"
+      " { n2; n3; n1; label=\"C1\"; { rank=same; n2; n3; } } subgraph cluster_2"
+      " { n0; n4; } { rank=same; n3; n1; } n0 -> n0 [xlabel=\"X\", minlen=2,"
+      " weight=5]; n1 -> n3 [tailport=w]; }";
+  const agerrlevel_t said = agseterr(AGMAX);
+  Agraph_t *graph = agmemread(text);
+  if (graph == NULL) {
+    fputs("a layout given up is not drawn: no graph read\n", stderr);
+    return 1;
+  }
+  if (gvLayout(gvc, graph, "dot") == 0) {
+    fputs("a layout given up is not drawn: gvLayout answers 0\n", stderr);
+    return 1;
+  }
+  char *data = NULL;
+  size_t length = 0;
+  if (gvRenderData(gvc, graph, "plain", &data, &length) == 0) {
+    fputs("a layout given up is not drawn: it was written\n", stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  agreseterrors();
+  agseterr(said);
+  graph = agmemread("digraph { a -> b }");
+  if (graph == NULL || gvLayout(gvc, graph, "dot") != 0 ||
+      gvRenderData(gvc, graph, "plain", &data, &length) != 0) {
+    fputs("a layout given up is not drawn: the next layout is not made\n",
+          stderr);
+    return 1;
+  }
+  gvFreeRenderData(data);
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 /* Edges that share ends between two neighbours in a rank are all drawn. The
  * route of one went through a box too thin to keep, and the boxes were
  * counted as if it had been kept: the edges were lost. */
@@ -3835,7 +3877,8 @@ int main(void) {
       every_node_at_a_number(gvc) != 0 ||
       overlap_removal_leaves_no_block(gvc) != 0 ||
       a_weight_past_a_million_kept(gvc) != 0 ||
-      no_edge_lost_to_a_thin_box(gvc) != 0) {
+      no_edge_lost_to_a_thin_box(gvc) != 0 ||
+      a_layout_given_up_is_not_drawn(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

@@ -1451,6 +1451,41 @@ edit "${gv}/lib/common/routespl.c" \
   's/^  boxn = i;$/& packcloser_boxn = i;/' \
   '^  boxn = i; packcloser_boxn = i;$' checkpath
 
+# gvLayoutJobs (lib/gvc/gvlayout.c) answers 0 whatever the engine did, and a
+# layout dot gave up is left in the graph as one that was made: gvRender
+# then writes it. After pack that is a graph with nodes of components dot
+# never reached, which have no shape to draw with, and edges whose drawing
+# has a piece of no points: writing it called through no function, or
+# stopped on an assertion (bezier_bb). dot says when it gave a layout up;
+# gvLayoutJobs then marks the graph and answers -1, and a graph so marked
+# has no layout done (LAYOUT_DONE, lib/gvc/gvc.h), which is what gvRender
+# asks before it writes. The next layout and gvFreeLayout take the mark off.
+edit "${gv}/lib/gvc/gvlayout.c" \
+  's/^bool gvLayoutDone(Agraph_t \* g)$/int packcloser_layout_failed; &/' \
+  '^int packcloser_layout_failed; bool gvLayoutDone(Agraph_t \* g)$' gvLayoutDone
+edit "${gv}/lib/gvc/gvlayout.c" \
+  's/^	gvle->layout(g);$/	{ extern int packcloser_layout_failed; packcloser_layout_failed = 0; agdelrec(g, "packcloser_gave_up"); } gvle->layout(g);/' \
+  '^	{ extern int packcloser_layout_failed; packcloser_layout_failed = 0; agdelrec(g, "packcloser_gave_up"); } gvle->layout(g);$' gvLayoutJobs
+edit "${gv}/lib/gvc/gvlayout.c" \
+  's/^    gv_fixLocale (0);$/& { extern int packcloser_layout_failed; if (packcloser_layout_failed) { agbindrec(g, "packcloser_gave_up", sizeof(Agrec_t), false); return -1; } }/' \
+  '^    gv_fixLocale (0); { extern int packcloser_layout_failed; if (packcloser_layout_failed) { agbindrec(g, "packcloser_gave_up", sizeof(Agrec_t), false); return -1; } }$' gvLayoutJobs
+edit "${gv}/lib/gvc/gvlayout.c" \
+  '/^int gvFreeLayout/,/^}/s/^    (void)gvc;$/& agdelrec(g, "packcloser_gave_up");/' \
+  '^    (void)gvc; agdelrec(g, "packcloser_gave_up");$' gvFreeLayout
+edit "${gv}/lib/gvc/gvc.h" \
+  's/^#define LAYOUT_DONE(g) (agbindrec(g, "Agraphinfo_t", 0, true) \&\& GD_drawing(g))$/#define LAYOUT_DONE(g) (agbindrec(g, "Agraphinfo_t", 0, true) \&\& GD_drawing(g) \&\& !aggetrec(g, "packcloser_gave_up", 0))/' \
+  '^#define LAYOUT_DONE(g) (agbindrec(g, "Agraphinfo_t", 0, true) && GD_drawing(g) && !aggetrec(g, "packcloser_gave_up", 0))$' LAYOUT_DONE
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's|^	if (doDot(g) != 0) { // error?$|	if (doDot(g) != 0) { extern int packcloser_layout_failed; packcloser_layout_failed = 1;|' \
+  '^	if (doDot(g) != 0) { extern int packcloser_layout_failed; packcloser_layout_failed = 1;$' dot_layout
+# gvRender and the three like it (lib/gvc/gvc.c) make their job before they
+# ask whether a layout was done, and answer -1 with the job left behind:
+# the next one to write wrote that job too, to the standard output. The job
+# is deleted with the answer.
+edit "${gv}/lib/gvc/gvc.c" \
+  's/^	agerrorf( "Layout was not done\\n");$/& gvjobs_delete(gvc);/' \
+  '^	agerrorf( "Layout was not done\\n"); gvjobs_delete(gvc);$' "a render with no layout" 4
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count
