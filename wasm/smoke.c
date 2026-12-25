@@ -3400,6 +3400,8 @@ static int every_node_at_a_number(GVC_t *gvc) {
       {"twopi",
        "digraph { ranksep=\"0\"; overlap=prism; n0 -> n1; n0 -> n2"
        " [label=\"L\"]; }"},
+      {"sfdp",
+       "digraph { K=0; n2 -> n1 [headlabel=\"H\"]; }"},
       /* more graphs that left a node nowhere */
   };
   /* What the engines say of these graphs is not what is looked at. */

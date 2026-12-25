@@ -1346,6 +1346,14 @@ edit "${gv}/lib/twopigen/circle.c" \
   's/^    for (uint64_t i = rk; i <= maxrank; i++) {$/    if (delx <= 0) delx = DEF_RANKSEP; for (uint64_t i = rk; i <= maxrank; i++) {/' \
   '^    if (delx <= 0) delx = DEF_RANKSEP; for (uint64_t i = rk; i <= maxrank; i++) {$' getRankseps
 
+# sfdp takes K, the length it gives a spring, as it is written; below 0 is
+# its word for a length it works out, and 0 is a length of 0: forces divide
+# by it and no node has a place that is a number. fdp's K is bounded the
+# same way above. 0 is worked out too.
+edit "${gv}/lib/sfdpgen/sfdpinit.c" \
+  's/^    ctrl->K = late_double(g, agfindgraphattr(g, "K"), -1.0, 0.0);$/& if (ctrl->K <= 0) ctrl->K = -1.0;/' \
+  '^    ctrl->K = late_double(g, agfindgraphattr(g, "K"), -1.0, 0.0); if (ctrl->K <= 0) ctrl->K = -1.0;$' tuneControl
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count
