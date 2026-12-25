@@ -1890,6 +1890,48 @@ edit "${gv}/lib/neatogen/neatosplines.c" \
   's/^	    obp = makeObstacle(n, pmargin, edgetype == EDGETYPE_ORTHO);$/	    expand_t packcloser_none = {.doAdd = true}; obp = makeObstacle(n, edgetype == EDGETYPE_ORTHO \&\& (pmargin->x < (pmargin->doAdd ? 0 : 1) || pmargin->y < (pmargin->doAdd ? 0 : 1)) ? \&packcloser_none : pmargin, edgetype == EDGETYPE_ORTHO);/' \
   '^	    expand_t packcloser_none = {.doAdd = true}; obp = makeObstacle(n, edgetype == EDGETYPE_ORTHO && (pmargin->x < (pmargin->doAdd ? 0 : 1) || pmargin->y < (pmargin->doAdd ? 0 : 1)) ? &packcloser_none : pmargin, edgetype == EDGETYPE_ORTHO);$' "the boxes tested before orthogonal routing"
 
+# pack (lib/pack/pack.c) marks the cells of a grid that each component
+# covers: the boxes of its nodes and clusters, or its own box with
+# packmode=graph, and the line of each edge, one cell at a time. neato and
+# fdp can leave a component 1e18 points wide and more, for places and a
+# length near the largest they take: the grid's step is then as large as an
+# int gets, a line or a box is still thousands of millions of cells, and
+# marking them takes memory until none is left, which exits; past 2^53 a
+# cell's number may no longer move when 1 is added (every other one until
+# 2^54, none after), and the loop over a box does not end. Before a box or a line is marked, its cells are added to
+# the cells the packing holds already, each counted once however often it
+# is marked: past 2^26, or with a cell numbered past 9e15, the component is
+# too large to pack: an error, that box or line is not marked, and the
+# layout has failed. Sizes that are no number, which stopped on the assertion in
+# computeStep, end the same way.
+edit "${gv}/lib/pack/pack.c" \
+  's/^static int computeStep(size_t ng, const boxf \*bbs, unsigned int margin) {$/static double packcloser_cells; static int packcloser_room(PointSet *ps, double x0, double x1, double y0, double y1) { extern int packcloser_layout_failed; const double w = x1 - x0 + 1, h = y1 - y0 + 1; if (w <= 0 || h <= 0) return 1; if (packcloser_cells + sizeOf(ps) + w * h <= 67108864.0 \&\& fabs(x0) < 9e15 \&\& fabs(x1) < 9e15 \&\& fabs(y0) < 9e15 \&\& fabs(y1) < 9e15) return 1; if (!packcloser_layout_failed) agerrorf("a component is too large to pack\\n"); packcloser_layout_failed = 1; return 0; } static int computeStep(size_t ng, const boxf *bbs, unsigned int margin) {/' \
+  '^static double packcloser_cells; static int packcloser_room(PointSet \*ps, double x0, double x1, double y0, double y1) { extern int packcloser_layout_failed; const double w = x1 - x0 + 1, h = y1 - y0 + 1; if (w <= 0 || h <= 0) return 1; if (packcloser_cells + sizeOf(ps) + w \* h <= 67108864.0 && fabs(x0) < 9e15 && fabs(x1) < 9e15 && fabs(y0) < 9e15 && fabs(y1) < 9e15) return 1; if (!packcloser_layout_failed) agerrorf("a component is too large to pack\\n"); packcloser_layout_failed = 1; return 0; } static int computeStep(size_t ng, const boxf \*bbs, unsigned int margin) {$' "the count of cells"
+edit "${gv}/lib/pack/pack.c" \
+  's/^  a = C \* (double)ng - 1;$/  packcloser_cells = 0; a = C * (double)ng - 1;/' \
+  '^  packcloser_cells = 0; a = C \* (double)ng - 1;$' "a new count for each packing"
+edit "${gv}/lib/pack/pack.c" \
+  's/^  assert(d >= 0);$/  if (!(d >= 0)) { extern int packcloser_layout_failed; agerrorf("a component is too large to pack\\n"); packcloser_layout_failed = 1; return 0; }/' \
+  '^  if (!(d >= 0)) { extern int packcloser_layout_failed; agerrorf("a component is too large to pack\\n"); packcloser_layout_failed = 1; return 0; }$' "computeStep's assertion"
+edit "${gv}/lib/pack/pack.c" \
+  's/^  info->nc = sizeOf(ps);$/  info->nc = sizeOf(ps); packcloser_cells += info->nc;/' \
+  '^  info->nc = sizeOf(ps); packcloser_cells += info->nc;$' "the cells a component holds" 2
+edit "${gv}/lib/pack/pack.c" \
+  's/^  dx = x2 - x1;$/  if (!packcloser_room(ps, 0, fmax(fabs((double)x2 - x1), fabs((double)y2 - y1)), 0, 0)) return; dx = x2 - x1;/' \
+  '^  if (!packcloser_room(ps, 0, fmax(fabs((double)x2 - x1), fabs((double)y2 - y1)), 0, 0)) return; dx = x2 - x1;$' "fillLine"
+edit "${gv}/lib/pack/pack.c" \
+  's/^  for (x = LL.x; x <= UR.x; x++)$/  if (!packcloser_room(ps, LL.x, UR.x, LL.y, UR.y)) {} else for (x = LL.x; x <= UR.x; x++)/' \
+  '^  if (!packcloser_room(ps, LL.x, UR.x, LL.y, UR.y)) {} else for (x = LL.x; x <= UR.x; x++)$' "genBox"
+edit "${gv}/lib/pack/pack.c" \
+  's/^        for (double x = bb.LL.x; x <= bb.UR.x; x++)$/        if (!packcloser_room(ps, bb.LL.x, bb.UR.x, bb.LL.y, bb.UR.y)) {} else for (double x = bb.LL.x; x <= bb.UR.x; x++)/' \
+  '^        if (!packcloser_room(ps, bb.LL.x, bb.UR.x, bb.LL.y, bb.UR.y)) {} else for (double x = bb.LL.x; x <= bb.UR.x; x++)$' "a cluster's box"
+edit "${gv}/lib/pack/pack.c" \
+  's/^        for (double x = LL.x; x <= UR.x; x++)$/        if (!packcloser_room(ps, LL.x, UR.x, LL.y, UR.y)) {} else for (double x = LL.x; x <= UR.x; x++)/' \
+  '^        if (!packcloser_room(ps, LL.x, UR.x, LL.y, UR.y)) {} else for (double x = LL.x; x <= UR.x; x++)$' "a node's box, with clusters"
+edit "${gv}/lib/pack/pack.c" \
+  's/^      for (double x = LL.x; x <= UR.x; x++)$/      if (!packcloser_room(ps, LL.x, UR.x, LL.y, UR.y)) {} else for (double x = LL.x; x <= UR.x; x++)/' \
+  '^      if (!packcloser_room(ps, LL.x, UR.x, LL.y, UR.y)) {} else for (double x = LL.x; x <= UR.x; x++)$' "a node's box"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

@@ -4419,6 +4419,59 @@ static int ortho_with_a_margin_that_shrinks(GVC_t *gvc) {
   return bad;
 }
 
+/* neato and fdp left a component 1e18 points wide, or a box a million
+ * inches a side, and pack marked cells until no memory was left: an edge's
+ * line, a component's own box with packmode=graph, a cluster's box; or the
+ * loop over a box whose cells are numbered past 2^53 did not end. The
+ * layout fails with an error. */
+static int a_component_too_large_to_pack(GVC_t *gvc) {
+  static const char *const cases[][2] = {
+      {"neato",
+       "digraph { inputscale=72; n0; n2 [pos=\"0,5e6\"];"
+       " n3 [pos=\"71999999.5,-1000001!\"]; n4 [pos=\"1500000,1500000!\"];"
+       " n5 [pos=\"5e6,0!\"];"
+       " subgraph cluster_0 { n0; n1; bb=\"-1000001,0,71999999.5,7.2e7\"; }"
+       " n0 -> n6 [len=0.001]; n0 -> n4; n6 -> n2 [len=1000000]; n3 -> n5;"
+       " n4 -> n5; }"},
+      {"neato",
+       "graph { overlap=scale; packmode=\"graph\";"
+       " a [pos=\"0,0!\", shape=box, width=\"1000\", height=\"1\"];"
+       " b [pos=\"0.0000001,0!\", shape=box, width=\"1000\", height=\"1\"];"
+       " c [pos=\"0,1000000!\"]; a -- c; d; }"},
+      {"neato",
+       "graph { overlap=scale;"
+       " a [pos=\"0,0!\", shape=box, width=\"1000\", height=\"1\"];"
+       " b [pos=\"1e-15,0!\", shape=box, width=\"1000\", height=\"1\"];"
+       " c [pos=\"0,1000000!\"]; a -- c; d; }"},
+      {"fdp",
+       "graph { overlap=scale; subgraph cluster_x {"
+       " a [pos=\"0,0!\", shape=box, width=\"1000\", height=\"1\"];"
+       " b [pos=\"0.0000001,0!\", shape=box, width=\"1000\", height=\"1\"];"
+       " c [pos=\"0,1000000!\"]; } a -- c; d; }"},
+  };
+  for (size_t k = 0; k < sizeof(cases) / sizeof(cases[0]); k++) {
+    Agraph_t *graph = agmemread(cases[k][1]);
+    if (graph == NULL) {
+      fputs("a component too large to pack: no graph read\n", stderr);
+      return 1;
+    }
+    const agerrlevel_t said = agseterr(AGMAX);
+    agreseterrors();
+    const int refused = gvLayout(gvc, graph, cases[k][0]) != 0;
+    const int errors = agreseterrors();
+    agseterr(said);
+    if (!refused || errors == 0) {
+      fprintf(stderr,
+              "a component too large to pack: laid out, or no error (%zu)\n",
+              k);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4520,7 +4573,8 @@ int main(void) {
       hier_with_a_short_edge(gvc) != 0 ||
       ortho_in_a_drawing_past_an_int(gvc) != 0 ||
       an_arrowhead_with_no_pen_width(gvc) != 0 ||
-      ortho_with_a_margin_that_shrinks(gvc) != 0) {
+      ortho_with_a_margin_that_shrinks(gvc) != 0 ||
+      a_component_too_large_to_pack(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

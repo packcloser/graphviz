@@ -123,6 +123,7 @@
 # and with splines=ortho under twopi a drawing wider than an int holds,
 # and one whose penwidth is 0, with points that are numbers,
 # to draw splines=ortho with a negative sep over nodes that overlap,
+# to get an error from neato and fdp for a component too large to pack,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -255,4 +256,5 @@ echo "neato: mode=hier lays out a graph with an edge whose len is below 1"
 echo "twopi: splines=ortho draws the edges of a drawing wider than an int holds"
 echo "the dot engine: an arrowhead drawn with penwidth=0 has points that are numbers"
 echo "the sfdp engine: splines=ortho with a negative sep is drawn over nodes that overlap"
+echo "neato and fdp: a component too large to pack fails the layout with an error"
 echo "the dot engine: 5 nodes laid out"
