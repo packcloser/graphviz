@@ -423,7 +423,8 @@ static int a_limit_past_a_million_is_a_limit(GVC_t *gvc) {
 /* A place past a million points: neato and fdp read it as no number, with an
  * error, and the pin was gone. A layout can be that large (a million points
  * is 13,889 inches), and neato reads one back in points. With inputscale=72
- * a place is in points and the node stays where it is put; a place past
+ * a place is in points and the node stays where it is put, and so it is for
+ * a graph laid out already, which neato -n reads (Nop); a place past
  * seventy-two million points, or past a million inches, is still none. */
 static int a_place_past_a_million_points_kept(GVC_t *gvc) {
   static const char *const engines[] = {"neato", "fdp"};
@@ -445,6 +446,33 @@ static int a_place_past_a_million_points_kept(GVC_t *gvc) {
               "a place past a million: %s puts a %g points from b with %d"
               " errors, for 2000000 and none\n",
               engines[at], apart, errors);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  {
+    extern int Nop;
+    Agraph_t *graph = agmemread(
+        "graph { graph [bb=\"0,0,2000100,100\"];"
+        " a [pos=\"27,18\", width=0.75, height=0.5];"
+        " b [pos=\"2000000,18\", width=0.75, height=0.5]; a -- b; }");
+    if (graph == NULL) {
+      fputs("a place past a million: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    Nop = 2;
+    const int failed = gvLayout(gvc, graph, "neato") != 0;
+    Nop = 0;
+    const int errors = agreseterrors();
+    const double apart = ND_coord(agnode(graph, "b", 0)).x -
+                         ND_coord(agnode(graph, "a", 0)).x;
+    if (failed || errors != 0 || fabs(apart - 1999973) > 1) {
+      fprintf(stderr,
+              "a place past a million: neato reads a graph laid out with b %g"
+              " points from a and %d errors, for 1999973 and none\n",
+              apart, errors);
       return 1;
     }
     gvFreeLayout(gvc, graph);
