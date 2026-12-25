@@ -1932,6 +1932,16 @@ edit "${gv}/lib/pack/pack.c" \
   's/^      for (double x = LL.x; x <= UR.x; x++)$/      if (!packcloser_room(ps, LL.x, UR.x, LL.y, UR.y)) {} else for (double x = LL.x; x <= UR.x; x++)/' \
   '^      if (!packcloser_room(ps, LL.x, UR.x, LL.y, UR.y)) {} else for (double x = LL.x; x <= UR.x; x++)$' "a node's box"
 
+# The label placer slides a label along the sides of what it labels, a
+# step at a time (xladjust, lib/label/xlabels.c). The step is a share of the
+# two sizes: at a place past 1e16 points, where neato's overlap removal can
+# leave a node, adding it no longer changes the place, and the loop does not
+# end. The step is at least the least that moves the farthest place the
+# slide visits, so a step that moved the label before is the step it was.
+edit "${gv}/lib/label/xlabels.c" \
+  's|^  double yincr = (2 \* lp->sz.y + objp->sz.y) / XLYDENOM;$|& { const double fx = fmax(fabs(objp->pos.x - lp->sz.x), fabs(objp->pos.x + objp->sz.x)), fy = fmax(fabs(objp->pos.y - lp->sz.y), fabs(objp->pos.y + objp->sz.y)); xincr = fmax(xincr, nextafter(fx, INFINITY) - fx); yincr = fmax(yincr, nextafter(fy, INFINITY) - fy); if (!(xincr > 0)) xincr = 1; if (!(yincr > 0)) yincr = 1; }|' \
+  '^  double yincr = (2 \* lp->sz.y + objp->sz.y) / XLYDENOM; { const double fx = fmax(fabs(objp->pos.x - lp->sz.x), fabs(objp->pos.x + objp->sz.x)), fy = fmax(fabs(objp->pos.y - lp->sz.y), fabs(objp->pos.y + objp->sz.y)); xincr = fmax(xincr, nextafter(fx, INFINITY) - fx); yincr = fmax(yincr, nextafter(fy, INFINITY) - fy); if (!(xincr > 0)) xincr = 1; if (!(yincr > 0)) yincr = 1; }$' "xladjust's steps"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
