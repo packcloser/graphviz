@@ -4651,6 +4651,46 @@ static int compound_falls_back_with_three_edges(GVC_t *gvc) {
   return bad;
 }
 
+/* neato, mode=KK, model=mds then circuit, a path whose first edge is
+ * three times as long as the others: the lengths were filed a row and a
+ * column off, the last past the end of the table. */
+static int kk_models_file_lengths_by_node(GVC_t *gvc) {
+  static const char *const texts[] = {
+      "graph { mode=KK; model=mds; a -- b [len=3]; b -- c [len=1];"
+      " c -- d [len=1]; }",
+      "graph { mode=KK; model=circuit; a -- b [len=3]; b -- c [len=1];"
+      " c -- d [len=1]; }",
+      "graph { pack=10; mode=KK; model=mds; x; y; z; a -- b [len=3];"
+      " b -- c [len=1]; c -- d [len=1]; }"};
+  for (size_t t = 0; t < sizeof(texts) / sizeof(texts[0]); t++) {
+    Agraph_t *graph = agmemread(texts[t]);
+    if (graph == NULL || gvLayout(gvc, graph, "neato") != 0) {
+      fputs("kk models: no layout\n", stderr);
+      return 1;
+    }
+    const pointf a = ND_coord(agnode(graph, "a", 0));
+    const pointf b = ND_coord(agnode(graph, "b", 0));
+    const pointf c = ND_coord(agnode(graph, "c", 0));
+    const double ab = hypot(a.x - b.x, a.y - b.y);
+    const double bc = hypot(b.x - c.x, b.y - c.y);
+    if (!(ab > 2 * bc) || !(bc > 0)) {
+      fprintf(stderr, "kk models, graph %zu: a to b %g, b to c %g\n", t, ab,
+              bc);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int bad = drawn_at_numbers(
+      gvc, "neato",
+      "graph { mode=\"KK\"; model=\"circuit\"; n0; n1; n2; n3; n4; n5; n6;"
+      " n0 -- n4; n1 -- n3; n0 -- n2; n0 -- n1; n4 -- n5; }",
+      0, "kk circuit on a graph that is not connected");
+  agseterr(said);
+  return bad;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4761,7 +4801,8 @@ int main(void) {
       a_ratio_on_no_node(gvc) != 0 ||
       an_array_of_too_many_columns(gvc) != 0 ||
       ortho_over_a_tall_column(gvc) != 0 ||
-      compound_falls_back_with_three_edges(gvc) != 0) {
+      compound_falls_back_with_three_edges(gvc) != 0 ||
+      kk_models_file_lengths_by_node(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

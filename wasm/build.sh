@@ -2031,6 +2031,30 @@ edit "${gv}/lib/neatogen/neatosplines.c" \
   's/^    ED_count(newp->e) = 1;$/& ED_to_virt(newp->e) = NULL;/' \
   '^    ED_count(newp->e) = 1; ED_to_virt(newp->e) = NULL;$' "the leader of a set of equivalent edges"
 
+# neato's mode=KK with model=circuit or model=mds fills a table of nG by nG
+# distances, and finds a node's row by AGSEQ, its number in the root graph,
+# which starts at 1 (circuit_model, lib/neatogen/circuit.c; mds_model,
+# lib/neatogen/neatoinit.c): every length lands a row and a column off, and
+# the last node's is read and written past the end of the table, further
+# still for one component of several (upstream stops on it; where it does
+# not, mds draws from the wrong lengths, and circuit, its first row never
+# filled, fails its solve and draws by shortest paths). The table is indexed
+# everywhere else by ND_id, the node's number in the graph being laid out,
+# from 0, and these two now use it. circuit_model told a graph that is not
+# connected by that failed solve alone; with the rows right the solve of
+# such a graph mostly ends on a pivot near 1e-17 and fills the table with
+# no numbers, so it now asks whether the graph is connected first, and
+# answers as before for one that is not: shortest paths.
+edit "${gv}/lib/neatogen/circuit.c" \
+  's/= AGSEQ(agtail(e));$/= ND_id(agtail(e));/; s/= AGSEQ(aghead(e));$/= ND_id(aghead(e));/' \
+  '^	    const long [ij] = ND_id(ag[a-z]*(e));$' "circuit_model's rows" 2
+edit "${gv}/lib/neatogen/circuit.c" \
+  's/^    double \*\*const Gm = new_array(nG, nG, 0.0);$/    int isConnected(Agraph_t *); if (!isConnected(g)) return 0; &/' \
+  '^    int isConnected(Agraph_t \*); if (!isConnected(g)) return 0;     double \*\*const Gm = new_array(nG, nG, 0.0);$' "circuit_model on a graph that is not connected"
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  's/^	    i = AGSEQ(agtail(e));$/	    i = ND_id(agtail(e));/; s/^	    j = AGSEQ(aghead(e));$/	    j = ND_id(aghead(e));/' \
+  '^	    [ij] = ND_id(ag[a-z]*(e));$' "mds_model's rows" 2
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
