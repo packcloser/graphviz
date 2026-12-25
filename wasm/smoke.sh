@@ -122,6 +122,7 @@
 # with mode=hier an edge whose len is below 1,
 # and with splines=ortho under twopi a drawing wider than an int holds,
 # and one whose penwidth is 0, with points that are numbers,
+# to draw splines=ortho with a negative sep over nodes that overlap,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -253,4 +254,5 @@ echo "neato: -n2 keeps the labels of the edges a ratio moves"
 echo "neato: mode=hier lays out a graph with an edge whose len is below 1"
 echo "twopi: splines=ortho draws the edges of a drawing wider than an int holds"
 echo "the dot engine: an arrowhead drawn with penwidth=0 has points that are numbers"
+echo "the sfdp engine: splines=ortho with a negative sep is drawn over nodes that overlap"
 echo "the dot engine: 5 nodes laid out"

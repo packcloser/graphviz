@@ -1880,6 +1880,16 @@ edit "${gv}/lib/common/arrows.c" \
   's/^\(	    const double delta_tip_length = \)\(-\{0,1\}\)\(hypot_P_P[12]\) \* cos(gamma);$/\1\3 == 0 ? 0 : \2\3 * cos(gamma);/' \
   '^	    const double delta_tip_length = hypot_P_P[12] == 0 ? 0 : -\{0,1\}hypot_P_P[12] \* cos(gamma);$' "an arrowhead's corner" 5
 
+# Orthogonal routing is only tried when no two node boxes touch, and the
+# boxes that test looks at are grown by the edge margin (spline_edges_,
+# lib/neatogen/neatosplines.c). A negative sep or esep shrinks them instead,
+# so nodes that overlap pass the test and the router, which works with the
+# boxes as they are, stops on an index past its list of trapezoids. A margin
+# that shrinks is taken as none for that test.
+edit "${gv}/lib/neatogen/neatosplines.c" \
+  's/^	    obp = makeObstacle(n, pmargin, edgetype == EDGETYPE_ORTHO);$/	    expand_t packcloser_none = {.doAdd = true}; obp = makeObstacle(n, edgetype == EDGETYPE_ORTHO \&\& (pmargin->x < (pmargin->doAdd ? 0 : 1) || pmargin->y < (pmargin->doAdd ? 0 : 1)) ? \&packcloser_none : pmargin, edgetype == EDGETYPE_ORTHO);/' \
+  '^	    expand_t packcloser_none = {.doAdd = true}; obp = makeObstacle(n, edgetype == EDGETYPE_ORTHO && (pmargin->x < (pmargin->doAdd ? 0 : 1) || pmargin->y < (pmargin->doAdd ? 0 : 1)) ? &packcloser_none : pmargin, edgetype == EDGETYPE_ORTHO);$' "the boxes tested before orthogonal routing"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

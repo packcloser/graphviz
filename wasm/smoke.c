@@ -4407,6 +4407,18 @@ static int an_arrowhead_with_no_pen_width(GVC_t *gvc) {
   return 0;
 }
 
+/* splines=ortho with a negative sep: the test for nodes that touch was made
+ * on shrunk boxes, and the router stopped on the overlap. */
+static int ortho_with_a_margin_that_shrinks(GVC_t *gvc) {
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int bad = drawn_at_numbers(gvc, "sfdp",
+                                   "digraph { splines=ortho; sep=\"-3\"; n0;"
+                                   " n4 [width=10]; n4 -> n0; }",
+                                   0, "ortho with a margin that shrinks");
+  agseterr(said);
+  return bad;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4507,7 +4519,8 @@ int main(void) {
       nop_keeps_labels_it_moves(gvc) != 0 ||
       hier_with_a_short_edge(gvc) != 0 ||
       ortho_in_a_drawing_past_an_int(gvc) != 0 ||
-      an_arrowhead_with_no_pen_width(gvc) != 0) {
+      an_arrowhead_with_no_pen_width(gvc) != 0 ||
+      ortho_with_a_margin_that_shrinks(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
