@@ -16,11 +16,22 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/* A number a drawing can have: finite, and when not 0 between 1e-100 and a
- * million either side of it: sizes are in inches and places in points, and
- * seventy-two million points is what a million inches is. */
-static bool real(double v) {
-  return isfinite(v) && (v == 0 || (fabs(v) >= 1e-100 && fabs(v) <= 1e6));
+/* A number a drawing can have: finite, and when not 0 between 1e-100 and
+ * the limit either side of it. */
+static bool within(double v, double limit) {
+  return isfinite(v) && (v == 0 || (fabs(v) >= 1e-100 && fabs(v) <= limit));
+}
+
+/* The limit is a million, which for a size is a million inches. */
+static bool real(double v) { return within(v, 1e6); }
+
+/* A place is written in the unit the layout reads it in, PSinputscale of
+ * them to the inch (lib/common/globals.h): inches when that is not set, and
+ * points for a graph that is laid out already (neato -n) or says
+ * inputscale=72. The limit is the same million inches. */
+extern double PSinputscale;
+static bool a_place(double v) {
+  return within(v, 1e6 * (PSinputscale > 0 ? PSinputscale : 1));
 }
 
 double gv_strtod(const char *s, char **end) {
@@ -72,9 +83,9 @@ static bool reads_a_double(const char *format) {
   return false;
 }
 
-/* Whether every number written in s is one a drawing can have. A word that
- * starts like "inf" or "nan" and goes on in letters is a word. */
-static bool all_real(const char *s) {
+/* Whether every number written in s is one a drawing can have, by <real>. A
+ * word that starts like "inf" or "nan" and goes on in letters is a word. */
+static bool all_real(const char *s, bool (*real)(double)) {
   for (const char *p = s; *p != '\0';) {
     const bool starts = p == s || !(isalnum((unsigned char)p[-1]) ||
                                     p[-1] == '.' || p[-1] == '_');
@@ -99,7 +110,19 @@ static bool all_real(const char *s) {
 }
 
 int gv_sscanf(const char *s, const char *format, ...) {
-  if (reads_a_double(format) && !all_real(s)) {
+  if (reads_a_double(format) && !all_real(s, real)) {
+    return 0;
+  }
+  va_list args;
+  va_start(args, format);
+  const int converted = vsscanf(s, format, args);
+  va_end(args);
+  return converted;
+}
+
+/* sscanf for the places a graph gives its nodes, edges, labels and boxes. */
+int gv_sscanf_place(const char *s, const char *format, ...) {
+  if (reads_a_double(format) && !all_real(s, a_place)) {
     return 0;
   }
   va_list args;

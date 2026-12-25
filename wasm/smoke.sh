@@ -79,6 +79,7 @@
 # or less,
 # to lay out under neato and fdp a graph whose margin, place, scale or ratio
 # is no number a drawing has,
+# to keep under neato and fdp a node at a place past a million points,
 # to lay out under dot a graph whose nslimit is past a million as it is with
 # no limit,
 # to draw under fdp and neato each polyline between two nodes that touch,

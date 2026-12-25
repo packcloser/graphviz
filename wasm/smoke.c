@@ -403,6 +403,66 @@ static int a_limit_past_a_million_is_a_limit(GVC_t *gvc) {
   return 0;
 }
 
+/* A place past a million points: neato and fdp read it as no number, with an
+ * error, and the pin was gone. A layout can be that large (a million points
+ * is 13,889 inches), and neato reads one back in points. With inputscale=72
+ * a place is in points and the node stays where it is put; a place past
+ * seventy-two million points, or past a million inches, is still none. */
+static int a_place_past_a_million_points_kept(GVC_t *gvc) {
+  static const char *const engines[] = {"neato", "fdp"};
+  for (size_t at = 0; at < sizeof(engines) / sizeof(engines[0]); at++) {
+    Agraph_t *graph = agmemread(
+        "graph { inputscale=72; a [pos=\"2000000,0!\"]; b [pos=\"0,0!\"];"
+        " a -- b }");
+    if (graph == NULL) {
+      fputs("a place past a million: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    const int failed = gvLayout(gvc, graph, engines[at]) != 0;
+    const int errors = agreseterrors();
+    const double apart = ND_coord(agnode(graph, "a", 0)).x -
+                         ND_coord(agnode(graph, "b", 0)).x;
+    if (failed || errors != 0 || fabs(apart - 2000000) > 1) {
+      fprintf(stderr,
+              "a place past a million: %s puts a %g points from b with %d"
+              " errors, for 2000000 and none\n",
+              engines[at], apart, errors);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  static const char *const none[] = {
+      "graph { inputscale=72; a [pos=\"80000000,0!\"]; b [pos=\"0,0!\"];"
+      " a -- b }",
+      "graph { a [pos=\"2000000,0!\"]; b [pos=\"0,0!\"]; a -- b }",
+  };
+  for (size_t at = 0; at < sizeof(none) / sizeof(none[0]); at++) {
+    Agraph_t *graph = agmemread(none[at]);
+    if (graph == NULL) {
+      fputs("a place past a million: no graph read\n", stderr);
+      return 1;
+    }
+    const agerrlevel_t said = agseterr(AGMAX);
+    agreseterrors();
+    gvLayout(gvc, graph, "neato");
+    const int errors = agreseterrors();
+    agseterr(said);
+    const double apart = fabs(ND_coord(agnode(graph, "a", 0)).x -
+                              ND_coord(agnode(graph, "b", 0)).x);
+    if (errors == 0 || apart > 1000000) {
+      fprintf(stderr,
+              "a place past a million: %s keeps a %g points from b\n",
+              none[at], apart);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
 /* Graphviz read "inf", "nan", 1e300 and 1e-300 as the numbers they are, and
  * an integer of any size, and computed with them: an assertion that a result
  * was a number stopped the library, or an allocation of that size failed and
@@ -3315,6 +3375,7 @@ int main(void) {
       a_node_below_its_cluster(gvc) != 0 ||
       a_cluster_emptied_by_another(gvc) != 0 ||
       a_number_that_is_none(gvc) != 0 ||
+      a_place_past_a_million_points_kept(gvc) != 0 ||
       a_limit_past_a_million_is_a_limit(gvc) != 0 ||
       an_edge_longer_than_any(gvc) != 0 ||
       a_margin_that_is_none(gvc) != 0 ||

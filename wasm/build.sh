@@ -1173,6 +1173,41 @@ edit "${gv}/lib/dotgen/rank.c" \
   '^    { extern double gv_limit(const char \*); maxiter = scale_clamp(agnnodes(g), gv_limit(s)); }$' \
   "the two readings of nslimit1" 2
 
+# A number past a million is no number here (numbers.c). A size is in inches
+# and a million of them is past any drawing, but a place can be written in
+# points: neato reads the places of a graph that is laid out already (-n) in
+# points, and so do neato and fdp with inputscale=72. A million points is
+# 13,889 inches, and a layout can be that tall: a chain of 15,000 nodes laid
+# out by dot is, and `neato -n2` read its places as none, with an error for
+# each node and no edge drawn. Where neato and fdp read a place (a node's
+# pos, an edge's, a label's lp, a bb) the limit is a million inches in the
+# unit the place is written in, seventy-two million when that is points:
+# numbers.c's gv_sscanf_place.
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  's/^bool user_pos(attrsym_t \*posptr, attrsym_t \*pinptr, node_t \*np, int nG) {$/int gv_sscanf_place(const char *, const char *, ...); &/' \
+  '^int gv_sscanf_place(const char \*, const char \*, \.\.\.); bool user_pos(attrsym_t \*posptr, attrsym_t \*pinptr, node_t \*np, int nG) {$' \
+  "user_pos, which the reader of places is declared before"
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  '/%lf/s/\([ (!]\)sscanf(/\1gv_sscanf_place(/' \
+  '[ (!]gv_sscanf_place(.*%lf' \
+  "neato's readings of a place" 9
+edit "${gv}/lib/fdpgen/fdpinit.c" \
+  's/^static void initialPositions(graph_t \*g) {$/int gv_sscanf_place(const char *, const char *, ...); &/' \
+  '^int gv_sscanf_place(const char \*, const char \*, \.\.\.); static void initialPositions(graph_t \*g) {$' \
+  "initialPositions, which the reader of places is declared before"
+edit "${gv}/lib/fdpgen/fdpinit.c" \
+  '/%lf,%lf%c/s/(sscanf(/(gv_sscanf_place(/' \
+  '(gv_sscanf_place(p, "%lf,%lf%c", pvec, pvec + 1, &c)' \
+  "fdp's reading of a node's place"
+edit "${gv}/lib/fdpgen/layout.c" \
+  's/^static void chkPos(graph_t \*g, node_t \*n, layout_info \*infop, boxf \*bbp) {$/int gv_sscanf_place(const char *, const char *, ...); &/' \
+  '^int gv_sscanf_place(const char \*, const char \*, \.\.\.); static void chkPos(graph_t \*g, node_t \*n, layout_info \*infop, boxf \*bbp) {$' \
+  "chkPos, which the reader of places is declared before"
+edit "${gv}/lib/fdpgen/layout.c" \
+  '/%lf,%lf,%lf,%lf%c/s/(sscanf(/(gv_sscanf_place(/' \
+  '(gv_sscanf_place(p, "%lf,%lf,%lf,%lf%c"' \
+  "fdp's reading of a cluster's box"
+
 # dot makes a node for every rank an edge crosses, and its work grows with
 # the square of them: an edge of minlen 5000 beside a labelled one takes six
 # seconds, one of 20000 more than thirty, one of 65536 does not end. An
