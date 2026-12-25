@@ -1961,6 +1961,19 @@ edit "${gv}/lib/neatogen/neatosplines.c" \
   's/^	if ((legal = Plegal_arrangement(obs, npoly))) {$/	if ((legal = Plegal_arrangement(obs, npoly) \&\& (edgetype != EDGETYPE_ORTHO || packcloser_boxes_apart(g)))) {/' \
   '^	if ((legal = Plegal_arrangement(obs, npoly) && (edgetype != EDGETYPE_ORTHO || packcloser_boxes_apart(g)))) {$' "the arrangement ortho is tried on"
 
+# neato reads drand48 before it seeds it (checkStart, lib/neatogen/
+# neatoinit.c): for the coordinates a place lacks under a dim above 2
+# (user_pos), and for the ones start=regular leaves to chance under such a
+# dim (initRegular). The first layout of an instance reads the state a
+# fresh instance has, every later one the state the last layout left, and
+# one such graph laid out twice gives two drawings. gvLayoutJobs, which
+# already restarts rand, puts drand48's state back to the one a fresh
+# instance of this C library has, all zeroes, so no layout reads the state
+# the last one left.
+edit "${gvlayout}" \
+  's/^    int rc; gvusershape_layout_begins(); emit_once_reset(); user_shapes_layout_begins(); srand(1);$/& { unsigned short packcloser_fresh[3] = {0, 0, 0}; seed48(packcloser_fresh); }/' \
+  '^    int rc; gvusershape_layout_begins(); emit_once_reset(); user_shapes_layout_begins(); srand(1); { unsigned short packcloser_fresh\[3\] = {0, 0, 0}; seed48(packcloser_fresh); }$' "gvLayoutJobs' drand48 state"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

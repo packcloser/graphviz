@@ -4516,6 +4516,41 @@ static int ortho_over_boxes_that_overlap(GVC_t *gvc) {
   return bad;
 }
 
+/* One graph laid out twice in one instance: a place given with two
+ * coordinates under dim=3 took its third from a generator seeded only
+ * afterwards, and the second drawing differed from the first. */
+static int one_graph_twice_one_drawing(GVC_t *gvc) {
+  const char *text =
+      "digraph { dim=\"3\"; n0; n1; n2 [pos=\"0.5,-2\"]; n3; n4;"
+      " n5 [pos=\"1,0.5!\"]; n6; n7; n0 -> n1; n0 -> n2; n1 -> n3;"
+      " n2 -> n4; n3 -> n5; n3 -> n6; n5 -> n7; }";
+  char *first = NULL;
+  for (int turn = 0; turn < 3; turn++) {
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL || gvLayout(gvc, graph, "neato") != 0) {
+      fputs("one graph laid out twice: no layout\n", stderr);
+      return 1;
+    }
+    char *data = NULL;
+    size_t length = 0;
+    if (gvRenderData(gvc, graph, "dot", &data, &length) != 0 || length == 0) {
+      fputs("one graph laid out twice: not written\n", stderr);
+      return 1;
+    }
+    if (first == NULL) {
+      first = strdup(data);
+    } else if (strcmp(first, data) != 0) {
+      fputs("one graph laid out twice: two drawings\n", stderr);
+      return 1;
+    }
+    gvFreeRenderData(data);
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  free(first);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4620,7 +4655,8 @@ int main(void) {
       ortho_with_a_margin_that_shrinks(gvc) != 0 ||
       a_component_too_large_to_pack(gvc) != 0 ||
       a_label_placed_far_away(gvc) != 0 ||
-      ortho_over_boxes_that_overlap(gvc) != 0) {
+      ortho_over_boxes_that_overlap(gvc) != 0 ||
+      one_graph_twice_one_drawing(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
