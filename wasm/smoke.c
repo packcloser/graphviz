@@ -949,8 +949,12 @@ void __real_free(void *block);
 size_t malloc_usable_size(void *block);
 void *__real_realloc(void *block, size_t size);
 static int freed_is_kept;
+/* The blocks handed out and not freed: smoke.sh links malloc, calloc and
+ * aligned_alloc through the three below as well, to count them. */
+static long blocks_live;
 void __wrap_free(void *block) {
   if (block != NULL) {
+    blocks_live--;
     memset(block, 0xA5, malloc_usable_size(block));
   }
   if (!freed_is_kept) {
@@ -962,16 +966,44 @@ void __wrap_free(void *block) {
  * time, and the one it leaves is overwritten and kept. */
 void *__wrap_realloc(void *block, size_t size) {
   if (!freed_is_kept || block == NULL || size == 0) {
-    return __real_realloc(block, size);
+    void *const got = __real_realloc(block, size);
+    if (block == NULL && got != NULL) {
+      blocks_live++;
+    } else if (block != NULL && got == NULL && size == 0) {
+      blocks_live--;
+    }
+    return got;
   }
   void *moved = malloc(size);
   if (moved == NULL) {
     return NULL;
   }
+  blocks_live--;
   const size_t held = malloc_usable_size(block);
   memcpy(moved, block, held < size ? held : size);
   memset(block, 0xA5, held);
   return moved;
+}
+
+void *__real_malloc(size_t size);
+void *__wrap_malloc(size_t size) {
+  void *const block = __real_malloc(size);
+  blocks_live += block != NULL;
+  return block;
+}
+
+void *__real_calloc(size_t count, size_t size);
+void *__wrap_calloc(size_t count, size_t size) {
+  void *const block = __real_calloc(count, size);
+  blocks_live += block != NULL;
+  return block;
+}
+
+void *__real_aligned_alloc(size_t alignment, size_t size);
+void *__wrap_aligned_alloc(size_t alignment, size_t size) {
+  void *const block = __real_aligned_alloc(alignment, size);
+  blocks_live += block != NULL;
+  return block;
 }
 
 /* Clusters that share nodes: one takes them, and the other is left with a
@@ -3266,6 +3298,120 @@ static int dot_keeps_nothing(GVC_t *gvc) {
   return 0;
 }
 
+/* A graph laid out and freed leaves no block behind: the blocks handed out
+ * and not freed are as many after twenty more layouts as after the first
+ * five. The heap above grows a page at a time, and a block of a few bytes a
+ * layout does not show there in a thousand of them. Each graph here left
+ * one, or more. A graph marked as failing is one whose layout dot gives up,
+ * which is freed all the same. */
+static int dot_leaves_no_block(GVC_t *gvc) {
+  static const struct {
+    const char *graph;
+    int fails;
+  } cases[] = {
+      {"digraph { ordering=in; n4 -> n5 [label=\"L\"]; n6 -> n5; }", 0},
+      {"digraph { concentrate=true; ordering=in; n2 -> n3; n5 -> n3;"
+       " n2 -> n1 [label=\"L\"]; }",
+       0},
+      {"digraph { pack=16; { n3; } }", 0},
+      {"digraph { ordering=out; subgraph cluster_0 { } n3 -> n2;"
+       " n3 -> n2 [tailport=s]; }",
+       0},
+      {"digraph { pack=8; a -> b; c -> d; }", 0},
+      {"digraph { pack=16; subgraph cluster_0 { n0; label=\"C0\"; }"
+       " subgraph cluster_1 { n0; } }",
+       0},
+      {"digraph { pack=16; subgraph cluster_0 { n0 -> n1 } subgraph cluster_1"
+       " { n0 -> n1 [label=\"L\"] } a -> b }",
+       0},
+      {"digraph { pack=16; subgraph cluster_0 { n2; } { n1; } n4 -> n6;"
+       " n4 -> n5; n6 -> n5 [constraint=false]; n7 -> n5 [headport=w];"
+       " n2 -> n5 [label=\"L\"]; }",
+       0},
+      {"digraph { pack=16; concentrate=true; subgraph cluster_0 { n0 -> n4; }"
+       " subgraph cluster_1 { } subgraph cluster_2 { } { rank=same; n4; }"
+       " n3 -> n4; n1 -> n3 [label=\"L\"]; }",
+       0},
+      {"digraph { pack=16; concentrate=true; subgraph cluster_0 { n0 -> n2; }"
+       " { rank=same; n2; } n1 -> n1 [label=\"L\"]; }",
+       0},
+      {"digraph { pack=8; subgraph cluster_0 { { n3; } } subgraph cluster_1"
+       " { n5; n3 -> n4; } subgraph cluster_2 { n1 -> n0; }"
+       " { rank=same; n5; n3; } n2 -> n0; n1 -> n5; n4 -> n5;"
+       " n4 -> n4 [label=\"L\"]; }",
+       1},
+      {"digraph { subgraph cluster_0 { } n5 -> n4; n2 -> n0; n5 -> n0;"
+       " n3 -> n4; n5 -> n3; n3 -> n0 [constraint=false];"
+       " n5 -> n5 [label=\"L\"]; }",
+       0},
+      /* more graphs that left a block */
+  };
+  enum { settle = 5, rounds = 20 };
+  /* What dot warns of in these graphs is not what is looked at. */
+  const agerrlevel_t said = agseterr(AGMAX);
+  for (size_t k = 0; k < sizeof cases / sizeof cases[0]; k++) {
+    Agraph_t *graph = agmemread(cases[k].graph);
+    if (graph == NULL) {
+      fputs("dot leaves no block: no graph read\n", stderr);
+      return 1;
+    }
+    long at = 0;
+    for (int round = 0; round < settle + rounds; round++) {
+      if (round == settle) {
+        at = blocks_live;
+      }
+      agreseterrors();
+      const int failed =
+          gvLayout(gvc, graph, "dot") != 0 || agreseterrors() != 0;
+      if (failed != cases[k].fails) {
+        fprintf(stderr, "dot leaves no block: the layout of %s %s\n",
+                cases[k].graph, failed ? "failed" : "did not fail");
+        return 1;
+      }
+      gvFreeLayout(gvc, graph);
+    }
+    if (blocks_live != at) {
+      fprintf(stderr,
+              "dot leaves no block: %ld blocks left by %d layouts of %s\n",
+              blocks_live - at, (int)rounds, cases[k].graph);
+      return 1;
+    }
+    agclose(graph);
+  }
+  agseterr(said);
+  return 0;
+}
+
+/* neato too leaves no block: it kept the edges' weights of every layout of a
+ * graph that declares weight. */
+static int neato_leaves_no_block(GVC_t *gvc) {
+  Agraph_t *graph = agmemread("digraph { n2 -> n4; n1 -> n5 [weight=0]; }");
+  if (graph == NULL) {
+    fputs("neato leaves no block: no graph read\n", stderr);
+    return 1;
+  }
+  enum { settle = 5, rounds = 20 };
+  long at = 0;
+  for (int round = 0; round < settle + rounds; round++) {
+    if (round == settle) {
+      at = blocks_live;
+    }
+    agreseterrors();
+    if (gvLayout(gvc, graph, "neato") != 0 || agreseterrors() != 0) {
+      fputs("neato leaves no block: no layout\n", stderr);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+  }
+  if (blocks_live != at) {
+    fprintf(stderr, "neato leaves no block: %ld blocks left by %d layouts\n",
+            blocks_live - at, (int)rounds);
+    return 1;
+  }
+  agclose(graph);
+  return 0;
+}
+
 /* A root's edge taken into a subgraph that lacks one of its nodes, by its ID
  * and by its name: agidedge and agedge put the edge in without the node, and
  * wrote through the pointer to where the subgraph had it, which was null. */
@@ -3458,7 +3604,8 @@ int main(void) {
       fdp_whatever_the_heap(gvc) != 0 ||
       one_drawing_however_many_layouts(gvc) != 0 ||
       labelled_subgraphs_laid_out(gvc) != 0 ||
-      clusters_sharing_nodes_laid_out(gvc) != 0 || dot_keeps_nothing(gvc) != 0) {
+      clusters_sharing_nodes_laid_out(gvc) != 0 || dot_keeps_nothing(gvc) != 0 ||
+      dot_leaves_no_block(gvc) != 0 || neato_leaves_no_block(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

@@ -1,0 +1,204 @@
+--- lib/dotgen/dotinit.c
++++ lib/dotgen/dotinit.c
+@@ -20,6 +20,7 @@
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <util/alloc.h>
+ #include <util/debug.h>
+ #include <util/itos.h>
+@@ -185,6 +186,153 @@
+     }
+     if (g != agroot(g)) {
+ 	free_label (GD_label(g)); GD_label(g) = NULL;
++    }
++}
++
++/* packcloser: what dot made for the components of a packed graph it laid
++ * out: the edges on their nodes' lists and the nodes of its own, kept in the
++ * root's record until dot_cleanup. Each component's list is read when its
++ * layout ends: a later component rewrites the lists of a node it shares.
++ * The edges are in order of address, each once.
++ */
++typedef struct {
++    Agrec_t h;
++    edge_t **edges;
++    size_t n_edges;
++    node_t **nodes;
++    size_t n_nodes;
++} kept_t;
++
++static int kept_cmp(const void *a, const void *b) {
++    const edge_t *const x = *(edge_t *const *)a;
++    const edge_t *const y = *(edge_t *const *)b;
++    return (x > y) - (x < y);
++}
++
++static void keep_component(graph_t *root, graph_t *sg) {
++    kept_t *const k = agbindrec(root, "packcloser_kept", sizeof(kept_t), false);
++    size_t n = 0, n_nodes = 0;
++    for (node_t *v = GD_nlist(sg); v; v = ND_next(v)) {
++	n += ND_in(v).size + ND_out(v).size;
++	for (size_t i = 0; i < ND_flat_out(v).size; i++)
++	    for (edge_t *e = ND_flat_out(v).list[i]; e && AGDATA(e)->name == NULL && ED_edge_type(e) == REVERSED; e = ED_to_orig(e))
++		n++;
++	n_nodes += ND_node_type(v) == VIRTUAL;
++    }
++    edge_t **const es = gv_calloc(n ? n : 1, sizeof(edge_t *));
++    k->nodes = gv_recalloc(k->nodes, k->n_nodes, k->n_nodes + n_nodes + 1, sizeof(node_t *));
++    n = 0;
++    for (node_t *v = GD_nlist(sg); v; v = ND_next(v)) {
++	for (size_t i = 0; i < ND_in(v).size; i++)
++	    es[n++] = ND_in(v).list[i];
++	for (size_t i = 0; i < ND_out(v).size; i++)
++	    es[n++] = ND_out(v).list[i];
++	/* an edge dot made for one turned round, and those it stands for
++	 * that dot made for one turned round before it */
++	for (size_t i = 0; i < ND_flat_out(v).size; i++)
++	    for (edge_t *e = ND_flat_out(v).list[i]; e && AGDATA(e)->name == NULL && ED_edge_type(e) == REVERSED; e = ED_to_orig(e))
++		es[n++] = e;
++	if (ND_node_type(v) == VIRTUAL)
++	    k->nodes[k->n_nodes++] = v;
++    }
++    qsort(es, n, sizeof(edge_t *), kept_cmp);
++    edge_t **const all = gv_calloc(k->n_edges + n + 1, sizeof(edge_t *));
++    size_t a = 0, b = 0, to = 0;
++    while (a < k->n_edges || b < n) {
++	edge_t *const e = (b == n || (a < k->n_edges && k->edges[a] <= es[b])) ? k->edges[a++] : es[b++];
++	if (to == 0 || all[to - 1] != e)
++	    all[to++] = e;
++    }
++    free(es);
++    free(k->edges);
++    k->edges = all;
++    k->n_edges = to;
++}
++
++/* An edge concentrate merged away in a component, and that an edge of the
++ * graph still names (dot_merged_disowned, conc.c), is kept as well. */
++void dot_keep_edge(graph_t *g, edge_t *e) {
++    kept_t *const k = agbindrec(agroot(g), "packcloser_kept", sizeof(kept_t), false);
++    size_t at = 0;
++    while (at < k->n_edges && k->edges[at] < e)
++	at++;
++    if (at < k->n_edges && k->edges[at] == e)
++	return;
++    k->edges = gv_recalloc(k->edges, k->n_edges, k->n_edges + 1, sizeof(edge_t *));
++    memmove(k->edges + at + 1, k->edges + at, (k->n_edges - at) * sizeof(edge_t *));
++    k->edges[at] = e;
++    k->n_edges++;
++}
++
++/* The ranking of a later component frees an edge an earlier one left on an
++ * edge they share (cleanup1, rank.c): it is kept no longer. */
++void dot_kept_forget(graph_t *g, edge_t *e) {
++    kept_t *const k = (kept_t *)aggetrec(agroot(g), "packcloser_kept", 0);
++    if (k == NULL || k->n_edges == 0)
++	return;
++    edge_t **const at = bsearch(&e, k->edges, k->n_edges, sizeof(edge_t *), kept_cmp);
++    if (at == NULL)
++	return;
++    memmove(at, at + 1, (k->n_edges - (size_t)(at - k->edges) - 1) * sizeof(edge_t *));
++    k->n_edges--;
++}
++
++static void free_kept(graph_t *g) {
++    kept_t *const k = (kept_t *)aggetrec(g, "packcloser_kept", 0);
++    if (k == NULL)
++	return;
++    for (size_t i = 0; i < k->n_edges; i++) {
++	free(k->edges[i]->base.data);
++	free(k->edges[i]);
++    }
++    for (size_t i = 0; i < k->n_nodes; i++) {
++	free_list(ND_out(k->nodes[i]));
++	free_list(ND_in(k->nodes[i]));
++	free_list(ND_flat_out(k->nodes[i]));
++	free_list(ND_flat_in(k->nodes[i]));
++	free_list(ND_other(k->nodes[i]));
++	free(k->nodes[i]->base.data);
++	free(k->nodes[i]);
++    }
++    free(k->edges);
++    free(k->nodes);
++    agdelrec(g, "packcloser_kept");
++}
++
++/* packcloser: clusters that share a node make it, and the edges it has in
++ * both, part of two components, and each component's layout makes the
++ * labels, the shape and the edge lists of its nodes and edges anew: those
++ * the component before made are freed first. */
++static void renew_shared(graph_t *sg) {
++    for (node_t *n = agfstnode(sg); n; n = agnxtnode(sg, n)) {
++	if (aggetrec(n, "Agnodeinfo_t", 0)) {
++	    free_list(ND_in(n));
++	    free_list(ND_out(n));
++	    free_list(ND_flat_out(n));
++	    free_list(ND_flat_in(n));
++	    free_list(ND_other(n));
++	    free_label(ND_label(n));
++	    ND_label(n) = NULL;
++	    free_label(ND_xlabel(n));
++	    ND_xlabel(n) = NULL;
++	    if (ND_shape(n)) {
++		ND_shape(n)->fns->freefn(n);
++		shape_unbound(ND_shape(n));
++		ND_shape_info(n) = NULL;
++	    }
++	}
++	for (edge_t *e = agfstout(sg, n); e; e = agnxtout(sg, e)) {
++	    if (aggetrec(e, "Agedgeinfo_t", 0)) {
++		free_label(ED_label(e));
++		ED_label(e) = NULL;
++		free_label(ED_xlabel(e));
++		ED_xlabel(e) = NULL;
++		free_label(ED_head_label(e));
++		ED_head_label(e) = NULL;
++		free_label(ED_tail_label(e));
++		ED_tail_label(e) = NULL;
++	    }
++	}
+     }
+ }
+ 
+@@ -194,7 +342,7 @@
+     node_t *n;
+     edge_t *e;
+ 
+-    extern void dot_free_merged(graph_t *g); dot_free_merged(g); free_virtual_node_list(GD_nlist(g));
++    extern void dot_free_merged(graph_t *g); dot_free_merged(g); free_kept(g); free_virtual_node_list(GD_nlist(g));
+     for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
+ 	/* packcloser: a failed layout of a packed graph leaves the components it did not reach unprepared */
+ 	for (e = agfstout(g, n); e; e = agnxtout(g, e)) {
+@@ -394,6 +542,7 @@
+     GD_label_pos(cl) = GD_label_pos(scl);
+     memcpy(GD_border(cl), GD_border(scl), 4*sizeof(pointf));
+     nclust = GD_n_cluster(cl) = GD_n_cluster(scl);
++    free(GD_clust(cl)); /* packcloser: a cluster with a node of another is in two components, and copied to twice */
+     GD_clust(cl) = gv_calloc(nclust + 1, sizeof(Agraph_t*));
+     for (j = 1; j <= nclust; j++) {
+ 	cg = mapClust(GD_clust(scl)[j]);
+@@ -401,6 +550,7 @@
+ 	copyCluster (GD_clust(scl)[j], cg);
+     }
+     /* transfer cluster label to original cluster */
++    if (GD_label(cl) != GD_label(scl)) free_label(GD_label(cl));
+     GD_label(cl) = GD_label(scl);
+     GD_label(scl) = NULL;
+ }
+@@ -473,12 +623,14 @@
+ 
+ 	    for (size_t i = 0; i < ncc; i++) {
+ 		sg = ccs[i];
++		renew_shared(sg);
+ 		initSubg (sg, g);
+ 		const int rc = dotLayout (sg); { extern void dot_merged_disowned(graph_t *g); dot_merged_disowned(sg); }
+ 		if (rc != 0) {
+ 		    drop_components(g, ccs, ncc, sg);
+ 		    return rc;
+ 		}
++		keep_component(g, sg);
+ 	    }
+ 	    attachPos (g);
+ 	    packSubgraphs(ncc, ccs, g, &pinfo);
