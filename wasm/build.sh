@@ -1942,6 +1942,25 @@ edit "${gv}/lib/label/xlabels.c" \
   's|^  double yincr = (2 \* lp->sz.y + objp->sz.y) / XLYDENOM;$|& { const double fx = fmax(fabs(objp->pos.x - lp->sz.x), fabs(objp->pos.x + objp->sz.x)), fy = fmax(fabs(objp->pos.y - lp->sz.y), fabs(objp->pos.y + objp->sz.y)); xincr = fmax(xincr, nextafter(fx, INFINITY) - fx); yincr = fmax(yincr, nextafter(fy, INFINITY) - fy); if (!(xincr > 0)) xincr = 1; if (!(yincr > 0)) yincr = 1; }|' \
   '^  double yincr = (2 \* lp->sz.y + objp->sz.y) / XLYDENOM; { const double fx = fmax(fabs(objp->pos.x - lp->sz.x), fabs(objp->pos.x + objp->sz.x)), fy = fmax(fabs(objp->pos.y - lp->sz.y), fabs(objp->pos.y + objp->sz.y)); xincr = fmax(xincr, nextafter(fx, INFINITY) - fx); yincr = fmax(yincr, nextafter(fy, INFINITY) - fy); if (!(xincr > 0)) xincr = 1; if (!(yincr > 0)) yincr = 1; }$' "xladjust's steps"
 
+# Orthogonal routing is only tried when no two node boxes touch
+# (spline_edges_, lib/neatogen/neatosplines.c), and the test for that,
+# Plegal_arrangement, looks at boxes scaled by the edge margin: a sep or an
+# esep with no plus sign makes points of them, and nodes that overlap pass.
+# With the default margin too, the test reads a node's shape while the
+# router gives it a cell at least 2 points a side, its label included. The
+# router, which cuts the plane into trapezoids around those cells, then
+# stops on an index past its list, or does not end (upstream, asserts off,
+# prints that the construction failed and draws straight edges, or reads
+# outside its maze). For ortho the cells the router will use (mkMaze,
+# lib/ortho/maze.c) are also tested for one overlapping another, and such an arrangement falls back to straight edges with the
+# warning that boxes touch.
+edit "${gv}/lib/neatogen/neatosplines.c" \
+  's/^static int spline_edges_(graph_t \*g, expand_t \*pmargin, int edgetype) {$/static int packcloser_cmp_box(const void *a, const void *b) { const double *p = a, *q = b; return (p[0] > q[0]) - (p[0] < q[0]); } static bool packcloser_boxes_apart(graph_t *g) { const int n = agnnodes(g); double (*bb)[4] = gv_calloc((size_t)(n > 0 ? n : 1), sizeof(double[4])); int i = 0; for (node_t *v = agfstnode(g); v \&\& i < n; v = agnxtnode(g, v), i++) { const double w2 = fmax(1, ND_xsize(v) \/ 2.0), h2 = fmax(1, ND_ysize(v) \/ 2.0); bb[i][0] = ND_coord(v).x - w2; bb[i][1] = ND_coord(v).y - h2; bb[i][2] = ND_coord(v).x + w2; bb[i][3] = ND_coord(v).y + h2; if (!isfinite(bb[i][0]) || !isfinite(bb[i][1]) || !isfinite(bb[i][2]) || !isfinite(bb[i][3])) { free(bb); return false; } } qsort(bb, (size_t)(n > 0 ? n : 0), sizeof(double[4]), packcloser_cmp_box); bool apart = true; for (i = 0; apart \&\& i < n; i++) for (int j = i + 1; apart \&\& j < n \&\& bb[j][0] < bb[i][2]; j++) if (bb[j][1] < bb[i][3] \&\& bb[i][1] < bb[j][3]) apart = false; free(bb); return apart; } static int spline_edges_(graph_t *g, expand_t *pmargin, int edgetype) {/' \
+  '^static int packcloser_cmp_box(const void \*a, const void \*b) { const double \*p = a, \*q = b; return (p\[0\] > q\[0\]) - (p\[0\] < q\[0\]); } static bool packcloser_boxes_apart(graph_t \*g) { const int n = agnnodes(g); double (\*bb)\[4\] = gv_calloc((size_t)(n > 0 ? n : 1), sizeof(double\[4\])); int i = 0; for (node_t \*v = agfstnode(g); v && i < n; v = agnxtnode(g, v), i++) { const double w2 = fmax(1, ND_xsize(v) / 2.0), h2 = fmax(1, ND_ysize(v) / 2.0); bb\[i\]\[0\] = ND_coord(v).x - w2; bb\[i\]\[1\] = ND_coord(v).y - h2; bb\[i\]\[2\] = ND_coord(v).x + w2; bb\[i\]\[3\] = ND_coord(v).y + h2; if (!isfinite(bb\[i\]\[0\]) || !isfinite(bb\[i\]\[1\]) || !isfinite(bb\[i\]\[2\]) || !isfinite(bb\[i\]\[3\])) { free(bb); return false; } } qsort(bb, (size_t)(n > 0 ? n : 0), sizeof(double\[4\]), packcloser_cmp_box); bool apart = true; for (i = 0; apart && i < n; i++) for (int j = i + 1; apart && j < n && bb\[j\]\[0\] < bb\[i\]\[2\]; j++) if (bb\[j\]\[1\] < bb\[i\]\[3\] && bb\[i\]\[1\] < bb\[j\]\[3\]) apart = false; free(bb); return apart; } static int spline_edges_(graph_t \*g, expand_t \*pmargin, int edgetype) {$' "the test for boxes that overlap"
+edit "${gv}/lib/neatogen/neatosplines.c" \
+  's/^	if ((legal = Plegal_arrangement(obs, npoly))) {$/	if ((legal = Plegal_arrangement(obs, npoly) \&\& (edgetype != EDGETYPE_ORTHO || packcloser_boxes_apart(g)))) {/' \
+  '^	if ((legal = Plegal_arrangement(obs, npoly) && (edgetype != EDGETYPE_ORTHO || packcloser_boxes_apart(g)))) {$' "the arrangement ortho is tried on"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
