@@ -3073,15 +3073,19 @@ static int an_ordered_layout_given_up_freed(GVC_t *gvc) {
   return 0;
 }
 
-/* newrank and a layout dot gives up while it positions the nodes: the nodes
- * dot fills a cluster's empty ranks with were left in the graph, three more
- * with each layout. dot reports an error for this graph; after each layout
- * freed the graph must have its own five nodes and no subgraph of dot's.
+/* newrank and a layout that ends before dot takes out the nodes it fills a
+ * cluster's empty ranks with: they were left in the graph, three more with
+ * each layout. A layout dot gives up while it positions the nodes ends so,
+ * and so does one that phase=3 stops there, which is what this graph asks
+ * for: no graph known is given up there since concentrate lays this one
+ * out. The three are in the graph when gvLayout comes back; after each
+ * layout freed the graph must have its own five nodes and no subgraph of
+ * dot's.
  * A subgraph of that name in a graph without newrank is the caller's own,
  * and stays. */
 static int newrank_fill_gone_with_a_layout_given_up(GVC_t *gvc) {
   Agraph_t *graph = agmemread(
-      "digraph { concentrate=true; newrank=true;"
+      "digraph { phase=3; concentrate=true; newrank=true;"
       " subgraph cluster_0 { n0; n1; n2; } subgraph cluster_1 { n3; n4; }"
       " n3 -> n2 [lhead=cluster_0, label=\"L\"]; n3 -> n0; n1 -> n2;"
       " n3 -> n1 [ltail=cluster_0]; n1 -> n4; }");
@@ -3090,10 +3094,10 @@ static int newrank_fill_gone_with_a_layout_given_up(GVC_t *gvc) {
     return 1;
   }
   for (int round = 0; round < 3; round++) {
-    agreseterrors();
     gvLayout(gvc, graph, "dot");
-    if (agreseterrors() == 0) {
-      fputs("newrank fill: not the layout dot gives up\n", stderr);
+    if (agnnodes(graph) != 8) {
+      fprintf(stderr, "newrank fill: %d nodes in layout %d, for 5 and 3 more\n",
+              agnnodes(graph), round);
       return 1;
     }
     gvFreeLayout(gvc, graph);
@@ -3126,18 +3130,19 @@ static int newrank_fill_gone_with_a_layout_given_up(GVC_t *gvc) {
  * it fills a cluster's empty ranks with in a subgraph of that name, and took
  * every node of it out of the graph, the graph's own too, before it routed
  * the edges. The first graph has a cluster with an empty rank and is laid
- * out; the second is one dot gives up. After each layout, and once it is
- * freed, the graph must have its own nodes and edges and the subgraph its
- * own two nodes. */
+ * out; the second is stopped by phase=3 with dot's nodes still in it, as a
+ * layout dot gives up while it positions the nodes is. After each layout,
+ * and once it is freed, the graph must have its own nodes and edges and the
+ * subgraph its own two nodes. */
 static int newrank_keeps_a_subgraph_of_that_name(GVC_t *gvc) {
   static const struct {
     const char *text;
-    int nodes, edges, fails;
+    int nodes, edges, stopped;
   } graphs[] = {
       {"digraph { newrank=true; subgraph _new_rank { a; b }"
        " subgraph cluster_0 { x; z } x -> y -> z; a -> b; c -> a }",
        6, 4, 0},
-      {"digraph { concentrate=true; newrank=true;"
+      {"digraph { phase=3; concentrate=true; newrank=true;"
        " subgraph _new_rank { n0; n3 }"
        " subgraph cluster_0 { n0; n1; n2; } subgraph cluster_1 { n3; n4; }"
        " n3 -> n2 [lhead=cluster_0, label=\"L\"]; n3 -> n0; n1 -> n2;"
@@ -3154,16 +3159,15 @@ static int newrank_keeps_a_subgraph_of_that_name(GVC_t *gvc) {
       if (round % 2 == 0) {
         agreseterrors();
         gvLayout(gvc, graph, "dot");
-        if ((agreseterrors() != 0) != (graphs[at].fails != 0)) {
-          fprintf(stderr, "newrank subgraph: graph %zu not laid out as told\n",
-                  at);
+        if (agreseterrors() != 0) {
+          fprintf(stderr, "newrank subgraph: graph %zu not laid out\n", at);
           return 1;
         }
       } else {
         gvFreeLayout(gvc, graph);
       }
       Agraph_t *own = agsubg(graph, "_new_rank", 0);
-      const int fill = round % 2 == 0 && graphs[at].fails ? -1 : 0;
+      const int fill = round % 2 == 0 && graphs[at].stopped ? -1 : 0;
       if (own == NULL || agnnodes(own) < 2 || (fill == 0 && agnnodes(own) != 2) ||
           agnnodes(graph) < graphs[at].nodes ||
           (fill == 0 && agnnodes(graph) != graphs[at].nodes) ||
@@ -3379,6 +3383,58 @@ static int dot_leaves_no_block(GVC_t *gvc) {
     agclose(graph);
   }
   agseterr(said);
+  return 0;
+}
+
+/* concentrate lays out a cluster one of whose ranks has no node of its: a
+ * rank set took the node, or the rank is one a label stands in. It gave the
+ * layout up ("rebuild_vlists: lead is null"), with pack and without. */
+static int concentrate_with_a_cluster_rank_of_no_node(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph G942 { pack=1; concentrate=true; subgraph cluster_0"
+      " { n4; } subgraph cluster_1 { n3; n2; n3 -> n6; } subgraph"
+      " cluster_2 { n3; label=\"C2\"; } { rank=same; n1; n2; } n0 ->"
+      " n0 [label=\"L\", headport=n, samehead=h1]; n2 -> n1"
+      " [headport=w]; n5 -> n3 []; n6 -> n7 []; n1 -> n5"
+      " [label=\"L\"]; n2 -> n3 [label=\"L\", tailport=s]; }",
+      "digraph G1136 { concentrate=true; subgraph cluster_0 { n7;"
+      " n5; n7 -> n0; } { rank=same; n7; n6; } n2 -> n3"
+      " [tailport=e]; n4 -> n3 [tailport=w]; n0 -> n2 []; n1 -> n2"
+      " [minlen=3]; n3 -> n2 [label=\"L\"]; n2 -> n3 [label=\"L\"]; n7"
+      " -> n0 [tailport=s]; n3 -> n5 [xlabel=\"X\", lhead=cluster_0];"
+      " n5 -> n4 [headport=w, samehead=h1, constraint=false,"
+      " ltail=cluster_0]; }",
+  };
+  for (size_t k = 0; k < sizeof graphs / sizeof graphs[0]; k++) {
+    Agraph_t *graph = agmemread(graphs[k]);
+    if (graph == NULL) {
+      fputs("a cluster rank of no node: no graph read\n", stderr);
+      return 1;
+    }
+    /* A node in two clusters, or in a rank set and a cluster, is said. */
+    const agerrlevel_t said = agseterr(AGMAX);
+    const int failed = gvLayout(gvc, graph, "dot") != 0;
+    agseterr(said);
+    if (failed) {
+      fprintf(stderr, "a cluster rank of no node: no layout of %s\n", graphs[k]);
+      return 1;
+    }
+    for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+      for (Agedge_t *e = agfstout(graph, n); e != NULL;
+           e = agnxtout(graph, e)) {
+        if (ED_spl(e) == NULL || ED_spl(e)->size == 0) {
+          fprintf(stderr,
+                  "a cluster rank of no node: an edge from %s to %s has no "
+                  "drawing in %s\n",
+                  agnameof(agtail(e)), agnameof(aghead(e)), graphs[k]);
+          return 1;
+        }
+      }
+    }
+    agreseterrors();
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
   return 0;
 }
 
@@ -3878,7 +3934,8 @@ int main(void) {
       overlap_removal_leaves_no_block(gvc) != 0 ||
       a_weight_past_a_million_kept(gvc) != 0 ||
       no_edge_lost_to_a_thin_box(gvc) != 0 ||
-      a_layout_given_up_is_not_drawn(gvc) != 0) {
+      a_layout_given_up_is_not_drawn(gvc) != 0 ||
+      concentrate_with_a_cluster_rank_of_no_node(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

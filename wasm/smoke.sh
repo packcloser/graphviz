@@ -89,7 +89,8 @@
 # to lay out an edge of minlen 65536 a thousand ranks long,
 # to free a layout given up under ordering without going through an edge
 # to a node already freed,
-# to free a layout given up under newrank with none of dot's nodes left in
+# to lay out with concentrate a cluster one of whose ranks has no node of its,
+# to free a layout stopped under newrank with none of dot's nodes left in
 # the graph, and with a subgraph of the caller's kept whatever its name,
 # to lay a graph out under newrank with a subgraph of its own named as
 # dot's and take none of its nodes out,
@@ -212,4 +213,5 @@ echo "the fdp engine: a graph whose overlaps are removed laid out and freed twen
 echo "the dot and fdp engines: a weight past a million is laid out as a million"
 echo "the dot engine: edges that share ends between two neighbours in a rank are all drawn"
 echo "the dot engine: a packed layout given up is not written, and the next layout is"
+echo "the dot engine: concentrate lays out a cluster with a rank that has no node of its"
 echo "the dot engine: 5 nodes laid out"
