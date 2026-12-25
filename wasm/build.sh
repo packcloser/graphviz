@@ -1337,6 +1337,15 @@ edit "${gv}/lib/osage/osageinit.c" \
   's/^	if (total == 0) {$/	if (total == 0 || LIST_IS_EMPTY(\&gs)) {/' \
   '^	if (total == 0 || LIST_IS_EMPTY(&gs)) {$' layout
 
+# twopi reads ranksep as the list of distances between its rings and uses
+# the last one for the rings the list does not reach. A ranksep whose first
+# entry is 0 or no number leaves that distance 0: every node is on the
+# centre, and what removes overlaps and draws edges gets places that are no
+# numbers. No distance read is the default distance.
+edit "${gv}/lib/twopigen/circle.c" \
+  's/^    for (uint64_t i = rk; i <= maxrank; i++) {$/    if (delx <= 0) delx = DEF_RANKSEP; for (uint64_t i = rk; i <= maxrank; i++) {/' \
+  '^    if (delx <= 0) delx = DEF_RANKSEP; for (uint64_t i = rk; i <= maxrank; i++) {$' getRankseps
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count

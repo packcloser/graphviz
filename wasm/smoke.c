@@ -3397,6 +3397,9 @@ static int every_node_at_a_number(GVC_t *gvc) {
        "digraph { subgraph cluster_0 { n0; n3; n1; } subgraph"
        " cluster_1 { n0; n3; } subgraph cluster_2 { n0; n3; n1;"
        " label=\"C2\"; } n2 -> n3 [xlabel=\"X\"]; }"},
+      {"twopi",
+       "digraph { ranksep=\"0\"; overlap=prism; n0 -> n1; n0 -> n2"
+       " [label=\"L\"]; }"},
       /* more graphs that left a node nowhere */
   };
   /* What the engines say of these graphs is not what is looked at. */
