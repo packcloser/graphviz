@@ -4472,6 +4472,25 @@ static int a_component_too_large_to_pack(GVC_t *gvc) {
   return 0;
 }
 
+/* A label placed for something past 1e16 points: the step the placer slid
+ * it by no longer moved it, and the layout did not end. */
+static int a_label_placed_far_away(GVC_t *gvc) {
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int bad = drawn_at_numbers(
+      gvc, "neato",
+      "graph { pack=4; overlap=false;"
+      " n2 [pos=\"326605.948,-240446.466\", label=L];"
+      " n0 [pos=\"379097.153,404667.23\", label=L];"
+      " n1 [pos=\"117393.734,418790.998!\", label=L];"
+      " n3 [pos=\"-374356.133,-196601.725\", xlabel=x];"
+      " n2 -- n0 [len=100000.0];"
+      " n2 -- n1 [len=1, headlabel=h, taillabel=t];"
+      " n1 -- n3 [len=1, label=e]; n2 -- n3 [len=1000.0, label=e]; }",
+      0, "a label placed far away");
+  agseterr(said);
+  return bad;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4574,7 +4593,8 @@ int main(void) {
       ortho_in_a_drawing_past_an_int(gvc) != 0 ||
       an_arrowhead_with_no_pen_width(gvc) != 0 ||
       ortho_with_a_margin_that_shrinks(gvc) != 0 ||
-      a_component_too_large_to_pack(gvc) != 0) {
+      a_component_too_large_to_pack(gvc) != 0 ||
+      a_label_placed_far_away(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
