@@ -4388,6 +4388,25 @@ static int ortho_in_a_drawing_past_an_int(GVC_t *gvc) {
       0, "ortho in a drawing past an int");
 }
 
+/* penwidth=0 with a crow, a vee or half an arrowhead: the corner of its
+ * outline has no length, and the arrowhead's place was 0 over 0. */
+static int an_arrowhead_with_no_pen_width(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { a -> b [arrowhead=crow, penwidth=0]; }",
+      "digraph { a -> b [arrowhead=vee, penwidth=0]; b -> b [penwidth=0,"
+      " arrowhead=lnormal]; }",
+      "digraph { edge [dir=both, penwidth=0]; a -> b [arrowhead=rnormal,"
+      " arrowtail=olcrow]; a -> c [arrowhead=inv, arrowtail=rcrow]; }",
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    if (drawn_at_numbers(gvc, "dot", graphs[k], 0,
+                         "an arrowhead with no pen width") != 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4487,7 +4506,8 @@ int main(void) {
       more_dimensions_than_nodes(gvc) != 0 ||
       nop_keeps_labels_it_moves(gvc) != 0 ||
       hier_with_a_short_edge(gvc) != 0 ||
-      ortho_in_a_drawing_past_an_int(gvc) != 0) {
+      ortho_in_a_drawing_past_an_int(gvc) != 0 ||
+      an_arrowhead_with_no_pen_width(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

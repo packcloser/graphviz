@@ -1870,6 +1870,16 @@ edit "${gv}/lib/ortho/maze.c" \
   's/^  if (!chkSgraph(mp->sg)) {$/  if (!chkSgraph(mp->sg) || !(BB.UR.x - BB.LL.x + BB.UR.y - BB.LL.y < 1e9)) {/' \
   '^  if (!chkSgraph(mp->sg) || !(BB.UR.x - BB.LL.x + BB.UR.y - BB.LL.y < 1e9)) {$' "mkMaze's check"
 
+# An arrowhead is moved back from its node by how far its outline's corner
+# reaches, worked out from the corner's two points: with penwidth=0 they are
+# one point, the length between them 0, and the angle 0 over 0. A crow, a
+# vee and the half arrowheads then had no length that is a number: upstream
+# writes "nan" for the arrowhead's points, and here the assertions after it
+# stopped the instance. A corner of no length moves the arrowhead by none.
+edit "${gv}/lib/common/arrows.c" \
+  's/^\(	    const double delta_tip_length = \)\(-\{0,1\}\)\(hypot_P_P[12]\) \* cos(gamma);$/\1\3 == 0 ? 0 : \2\3 * cos(gamma);/' \
+  '^	    const double delta_tip_length = hypot_P_P[12] == 0 ? 0 : -\{0,1\}hypot_P_P[12] \* cos(gamma);$' "an arrowhead's corner" 5
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
