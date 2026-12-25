@@ -130,6 +130,7 @@
 # to draw splines=ortho over nodes that overlap removal left near 1e17 points,
 # to lay out a graph with no node and a ratio under five engines,
 # to pack three components in an array of a thousand million columns,
+# to draw splines=ortho over a column of 1,500 boxes,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -269,4 +270,5 @@ echo "neato: one graph laid out three times in the instance gives one drawing"
 echo "neato: splines=ortho over cells with no height is drawn with straight edges"
 echo "five engines: a ratio on a graph with no node leaves a bounding box of numbers"
 echo "neato: packmode=array with a thousand million columns is drawn"
+echo "neato: splines=ortho over a column of 1,500 boxes is drawn"
 echo "the dot engine: 5 nodes laid out"

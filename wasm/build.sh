@@ -2004,6 +2004,22 @@ edit "${gv}/lib/pack/pack.c" \
   's/^  sz = pinfo->sz;$/& if (ng > 0 \&\& sz > 0 \&\& (size_t)sz > ng) sz = (int)ng;/' \
   '^  sz = pinfo->sz; if (ng > 0 && sz > 0 && (size_t)sz > ng) sz = (int)ng;$' "arrayRects' count of rows or columns"
 
+# The orthogonal router visits its trapezoids with a function that calls
+# itself once a trapezoid (traverse_polygon, lib/ortho/partition.c): a column
+# of a thousand boxes is thousands of calls deep, more than the call stack a
+# wasm runtime gives by default, and the instance stops. Nothing follows a
+# call in that function but more calls, so the calls are kept in a list
+# instead: each one is noted where it was made, and a loop takes them in the
+# order the recursion ran them, last made of a visit first run of its
+# siblings reversed back. The trapezoids are visited in the same order and
+# the drawing is the same.
+edit "${gv}/lib/ortho/partition.c" \
+  's/^static void traverse_polygon(vertexchain_t \*vert, bitarray_t \*visited,$/typedef struct { size_t m, t, from; int dir; } packcloser_call; static packcloser_call *packcloser_calls; static size_t packcloser_ncalls, packcloser_room; static void packcloser_push(size_t m, size_t t, size_t from, int flip, int dir, monchain_t *chain) { (void)flip; (void)chain; if (packcloser_ncalls == packcloser_room) { const size_t room = packcloser_room ? 2 * packcloser_room : 64; packcloser_calls = gv_recalloc(packcloser_calls, packcloser_room, room, sizeof(packcloser_call)); packcloser_room = room; } packcloser_calls[packcloser_ncalls++] = (packcloser_call){m, t, from, dir}; } static void packcloser_visit(vertexchain_t *, bitarray_t *, boxes_t *, segment_t *, traps_t *, size_t, size_t, size_t, int, int, monchain_t *); static void traverse_polygon(vertexchain_t *vert, bitarray_t *visited, boxes_t *decomp, segment_t *seg, traps_t *tr, size_t mcur, size_t trnum, size_t from, int flip, int dir, monchain_t *chain) { packcloser_ncalls = 0; packcloser_push(mcur, trnum, from, flip, dir, chain); while (packcloser_ncalls > 0) { const packcloser_call c = packcloser_calls[--packcloser_ncalls]; const size_t made = packcloser_ncalls; packcloser_visit(vert, visited, decomp, seg, tr, c.m, c.t, c.from, flip, c.dir, chain); for (size_t i = made, j = packcloser_ncalls; i + 1 < j; i++, j--) { const packcloser_call swap = packcloser_calls[i]; packcloser_calls[i] = packcloser_calls[j - 1]; packcloser_calls[j - 1] = swap; } } free(packcloser_calls); packcloser_calls = NULL; packcloser_room = 0; } static void packcloser_visit(vertexchain_t *vert, bitarray_t *visited,/' \
+  '^typedef struct { size_t m, t, from; int dir; } packcloser_call; .* static void packcloser_visit(vertexchain_t \*vert, bitarray_t \*visited,$' "traverse_polygon"
+edit "${gv}/lib/ortho/partition.c" \
+  's/traverse_polygon(vert, visited, decomp, seg, tr, /packcloser_push(/' \
+  '^ *packcloser_push(m[a-z]*, t->[du][01], trnum,' "traverse_polygon's calls to itself" 76
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
