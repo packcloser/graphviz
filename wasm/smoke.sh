@@ -132,6 +132,7 @@
 # to pack three components in an array of a thousand million columns,
 # to draw splines=ortho over a column of 1,500 boxes,
 # to draw splines=compound under fdp over nodes that touch, three edges between two,
+# to lay out a path with one long edge under mode=KK with model=mds and circuit,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -273,4 +274,5 @@ echo "five engines: a ratio on a graph with no node leaves a bounding box of num
 echo "neato: packmode=array with a thousand million columns is drawn"
 echo "neato: splines=ortho over a column of 1,500 boxes is drawn"
 echo "fdp: splines=compound over nodes that touch, three edges between two, is drawn"
+echo "neato: mode=KK with model=mds and circuit draws the long edge long"
 echo "the dot engine: 5 nodes laid out"
