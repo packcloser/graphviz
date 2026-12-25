@@ -4491,6 +4491,31 @@ static int a_label_placed_far_away(GVC_t *gvc) {
   return bad;
 }
 
+/* splines=ortho over node boxes that overlap, with a sep that makes points
+ * of the boxes tested, and over points nearer than the 2 points a side the
+ * router gives each: the test passed, and the router stopped or hung. */
+static int ortho_over_boxes_that_overlap(GVC_t *gvc) {
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int bad = drawn_at_numbers(
+      gvc, "neato",
+      "graph { splines=ortho; sep=\"0.5\"; overlap=true;"
+      " n3 [shape=box, width=2, height=1, pos=\"-0.012,0.188!\"];"
+      " n1 [shape=box, width=2, height=0.5, pos=\"0.286,-0.267!\"];"
+      " n2 [shape=box, width=2, height=1, pos=\"0.278,-0.26!\"];"
+      " n0 [shape=box, width=0.5, height=1, pos=\"0.059,0.079!\"];"
+      " n3 -- n1; n1 -- n2; n2 -- n0; n3 -- n0; }",
+      0, "ortho over boxes that overlap") != 0 ||
+      drawn_at_numbers(
+          gvc, "neato",
+          "graph { splines=ortho; overlap=true;"
+          " node [shape=point, width=\"0.01\"]; a [pos=\"0,0!\"];"
+          " b [pos=\"0.024552,0.024552!\"]; c [pos=\"1,0.8!\"];"
+          " a -- b; a -- c; b -- c; }",
+          0, "ortho over nodes thinner than their cells");
+  agseterr(said);
+  return bad;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4594,7 +4619,8 @@ int main(void) {
       an_arrowhead_with_no_pen_width(gvc) != 0 ||
       ortho_with_a_margin_that_shrinks(gvc) != 0 ||
       a_component_too_large_to_pack(gvc) != 0 ||
-      a_label_placed_far_away(gvc) != 0) {
+      a_label_placed_far_away(gvc) != 0 ||
+      ortho_over_boxes_that_overlap(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
