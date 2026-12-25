@@ -4212,6 +4212,41 @@ static int twopi_root_that_is_no_node(GVC_t *gvc) {
   return 0;
 }
 
+/* A graph with no node and splines=polyline left a block with each layout
+ * under neato and fdp: the visibility graph's, which has no row to free it
+ * by. */
+static int no_node_leaves_no_block(GVC_t *gvc) {
+  static const char *const engines[] = {"neato", "fdp"};
+  for (size_t k = 0; k < sizeof(engines) / sizeof(engines[0]); k++) {
+    Agraph_t *graph = agmemread("digraph { splines=polyline; }");
+    if (graph == NULL) {
+      fputs("no node leaves no block: no graph read\n", stderr);
+      return 1;
+    }
+    enum { settle = 5, rounds = 20 };
+    long at = 0;
+    for (int round = 0; round < settle + rounds; round++) {
+      if (round == settle) {
+        at = blocks_live;
+      }
+      agreseterrors();
+      if (gvLayout(gvc, graph, engines[k]) != 0 || agreseterrors() != 0) {
+        fprintf(stderr, "no node leaves no block: no layout under %s\n",
+                engines[k]);
+        return 1;
+      }
+      gvFreeLayout(gvc, graph);
+    }
+    if (blocks_live != at) {
+      fprintf(stderr, "no node leaves no block: %ld blocks left by %d layouts"
+                      " under %s\n", blocks_live - at, (int)rounds, engines[k]);
+      return 1;
+    }
+    agclose(graph);
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4303,7 +4338,8 @@ int main(void) {
       weights_that_sum_past_an_int(gvc) != 0 ||
       parallel_weights_past_an_int(gvc) != 0 ||
       a_failed_nop_leaves_inches(gvc) != 0 ||
-      twopi_root_that_is_no_node(gvc) != 0) {
+      twopi_root_that_is_no_node(gvc) != 0 ||
+      no_node_leaves_no_block(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

@@ -1761,6 +1761,15 @@ edit "${gv}/lib/twopigen/circle.c" \
   '/^    if (agnnodes(sg) == 1) {$/,/^    }$/s/^	return center;$/	return agfstnode(sg);/' \
   '^	return agfstnode(sg);$' "circleLayout's one node"
 
+# The visibility graph (lib/pathplan/visibility.c) is an array of rows over
+# one block, which Pobsclose frees by the first row. With no obstacle there
+# is no row, and the block, which calloc gives even for no byte, was left:
+# one a layout, for a graph with no node under neato or fdp with
+# splines=polyline. No block is asked for with no row.
+edit "${gv}/lib/pathplan/visibility.c" \
+  's/^    COORD \*p = gv_calloc((size_t)V \* (size_t)V, sizeof(COORD));$/    COORD *p = V ? gv_calloc((size_t)V * (size_t)V, sizeof(COORD)) : NULL;/' \
+  '^    COORD \*p = V ? gv_calloc((size_t)V \* (size_t)V, sizeof(COORD)) : NULL;$' allocArray
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

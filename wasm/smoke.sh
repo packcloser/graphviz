@@ -113,6 +113,7 @@
 # and to draw parallel edges whose weights do,
 # to read places in inches after a neato -n layout that failed,
 # to lay out under twopi one node with a root that names none,
+# to lay out under neato and fdp a graph with no node and leave no block,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -235,4 +236,5 @@ echo "the dot engine: edge weights that sum past an int across a cut fail the la
 echo "the dot engine: parallel edges whose weights sum past an int are drawn"
 echo "neato: places are read in inches after a -n layout that failed"
 echo "twopi: a graph of one node whose root names no node is laid out"
+echo "neato and fdp: a graph with no node and splines=polyline leaves no block"
 echo "the dot engine: 5 nodes laid out"
