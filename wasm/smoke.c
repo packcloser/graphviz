@@ -3382,6 +3382,64 @@ static int dot_leaves_no_block(GVC_t *gvc) {
   return 0;
 }
 
+/* Every engine gives every node a place that is a number and every edge a
+ * line of numbers. A place that is none stopped what places labels, or what
+ * looks for the middle of an edge. */
+static int every_node_at_a_number(GVC_t *gvc) {
+  static const struct {
+    const char *engine;
+    const char *graph;
+  } cases[] = {
+      {"osage",
+       "digraph { subgraph cluster_0 { n0; } subgraph cluster_1 {"
+       " n0; label=\"C1\"; } n0 -> n1 [xlabel=\"X\"]; }"},
+      {"osage",
+       "digraph { subgraph cluster_0 { n0; n3; n1; } subgraph"
+       " cluster_1 { n0; n3; } subgraph cluster_2 { n0; n3; n1;"
+       " label=\"C2\"; } n2 -> n3 [xlabel=\"X\"]; }"},
+      /* more graphs that left a node nowhere */
+  };
+  /* What the engines say of these graphs is not what is looked at. */
+  const agerrlevel_t said = agseterr(AGMAX);
+  for (size_t k = 0; k < sizeof cases / sizeof cases[0]; k++) {
+    Agraph_t *graph = agmemread(cases[k].graph);
+    if (graph == NULL) {
+      fputs("every node at a number: no graph read\n", stderr);
+      return 1;
+    }
+    if (gvLayout(gvc, graph, cases[k].engine) != 0) {
+      fprintf(stderr, "every node at a number: no layout of %s under %s\n",
+              cases[k].graph, cases[k].engine);
+      return 1;
+    }
+    for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+      int numbers = isfinite(ND_coord(n).x) && isfinite(ND_coord(n).y);
+      for (Agedge_t *e = agfstout(graph, n); e != NULL && numbers;
+           e = agnxtout(graph, e)) {
+        for (size_t b = 0; ED_spl(e) != NULL && b < ED_spl(e)->size; b++) {
+          const bezier line = ED_spl(e)->list[b];
+          for (size_t p = 0; p < line.size; p++) {
+            numbers = numbers && isfinite(line.list[p].x) &&
+                      isfinite(line.list[p].y);
+          }
+        }
+      }
+      if (!numbers) {
+        fprintf(stderr,
+                "every node at a number: %s or an edge from it is at none in "
+                "%s under %s\n",
+                agnameof(n), cases[k].graph, cases[k].engine);
+        return 1;
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  agreseterrors();
+  agseterr(said);
+  return 0;
+}
+
 /* neato too leaves no block: it kept the edges' weights of every layout of a
  * graph that declares weight. */
 static int neato_leaves_no_block(GVC_t *gvc) {
@@ -3605,7 +3663,8 @@ int main(void) {
       one_drawing_however_many_layouts(gvc) != 0 ||
       labelled_subgraphs_laid_out(gvc) != 0 ||
       clusters_sharing_nodes_laid_out(gvc) != 0 || dot_keeps_nothing(gvc) != 0 ||
-      dot_leaves_no_block(gvc) != 0 || neato_leaves_no_block(gvc) != 0) {
+      dot_leaves_no_block(gvc) != 0 || neato_leaves_no_block(gvc) != 0 ||
+      every_node_at_a_number(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

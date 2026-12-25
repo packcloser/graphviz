@@ -1324,6 +1324,19 @@ edit "${gv}/lib/neatogen/delaunay.c" \
   '/^void freeGraphData/,/^}/s/^	free(graph\[0\].ewgts);$/& free(graph[0].eweights);/' \
   '^	free(graph\[0\].ewgts); free(graph\[0\].eweights);$' freeGraphData
 
+# osage packs a cluster's own nodes and its clusters into its box, and a node
+# two clusters hold is packed by the first one laid out. A cluster left with
+# no node and no cluster of its own that way is not the empty cluster the
+# code looks for by counting, packs nothing, and keeps the box it started
+# from, inside out: every place under it is no number, and what places
+# labels stops. It gets the box of an empty cluster, or its label's.
+edit "${gv}/lib/osage/osageinit.c" \
+  's|^	/\* pack rectangles \*/$|	if (LIST_IS_EMPTY(\&gs) \&\& GD_label(g) == NULL) { GD_bb(g) = (boxf){.UR = {.x = DFLT_SZ, .y = DFLT_SZ}}; LIST_FREE(\&vals); LIST_FREE(\&gs); LIST_FREE(\&children); return; } /* pack rectangles */|' \
+  '^	if (LIST_IS_EMPTY(&gs) && GD_label(g) == NULL) { GD_bb(g) = (boxf){.UR = {.x = DFLT_SZ, .y = DFLT_SZ}}; LIST_FREE(&vals); LIST_FREE(&gs); LIST_FREE(&children); return; }' layout
+edit "${gv}/lib/osage/osageinit.c" \
+  's/^	if (total == 0) {$/	if (total == 0 || LIST_IS_EMPTY(\&gs)) {/' \
+  '^	if (total == 0 || LIST_IS_EMPTY(&gs)) {$' layout
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count
