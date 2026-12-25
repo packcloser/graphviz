@@ -51,12 +51,12 @@ double gv_strtod(const char *s, char **end) {
 
 double gv_atof(const char *s) { return gv_strtod(s, NULL); }
 
-/* A limit on how long to work: one past a million is a million, where any
- * other number past it is none. No number is 0, and a limit of 0 is no work
- * at all, which is not what a large limit asks for. */
+/* A limit on how long to work: one past a million is a million, an infinite
+ * one too, where any other number past it is none. No number is 0, and a
+ * limit of 0 is no work at all, which is not what a large limit asks for. */
 double gv_limit(const char *s) {
   const double v = strtod(s, NULL);
-  if (isfinite(v) && fabs(v) > 1e6) {
+  if (!isnan(v) && fabs(v) > 1e6) {
     return v > 0 ? 1e6 : -1e6;
   }
   return gv_atof(s);

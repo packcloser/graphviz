@@ -1163,7 +1163,8 @@ edit "${gv}/lib/dotgen/dotinit.c" \
 # atof's no number is 0: `digraph { nslimit=10000000; a -> b; a -> c; b -> d;
 # c -> d; d -> a; }` got no iteration at all and another drawing than the
 # one it has with no limit. The three read the limit with numbers.c's
-# gv_limit, for which a number past a million is a million.
+# gv_limit, for which a number past a million is a million, and so is an
+# infinite one.
 edit "${gv}/lib/dotgen/position.c" \
   's/^    maxiter = scale_clamp(agnnodes(g), atof(s));$/    { extern double gv_limit(const char *); maxiter = scale_clamp(agnnodes(g), gv_limit(s)); }/' \
   '^    { extern double gv_limit(const char \*); maxiter = scale_clamp(agnnodes(g), gv_limit(s)); }$' \

@@ -367,38 +367,55 @@ static int a_rank_with_no_node(GVC_t *gvc) {
   return 0;
 }
 
-/* nslimit and nslimit1 past a million: dot read each as no number, which is
- * 0 to atof, and gave network simplex no iteration. The graph is laid out
- * as it is with no limit. */
+/* nslimit and nslimit1 past a million, or infinite: dot read each as no
+ * number, which is 0 to atof, and gave network simplex no iteration. Each
+ * graph is laid out as it is with no limit. nslimit is read where the nodes
+ * are placed and nslimit1 where they are ranked, by dot's older ranking and
+ * by newrank: the node looked at is one that no iteration leaves elsewhere. */
 static int a_limit_past_a_million_is_a_limit(GVC_t *gvc) {
-  static const char *const graphs[] = {
-      "digraph { a -> b; a -> c; b -> d; c -> d; d -> a; }",
-      "digraph { nslimit=10000000; a -> b; a -> c; b -> d; c -> d; d -> a; }",
-      "digraph { nslimit1=10000000; a -> b; a -> c; b -> d; c -> d; d -> a; }",
+  static const struct {
+    const char *limit, *before, *rest, *node;
+  } graphs[] = {
+      {"nslimit", "", "a -> b; a -> c; b -> d; c -> d; d -> a;", "a"},
+      {"nslimit1", "", "a -> b -> c -> d; a -> x -> d; a -> y -> d;", "y"},
+      {"nslimit1", "newrank=true; ",
+       "a -> b -> c -> d; a -> x -> d; a -> y -> d;", "y"},
   };
-  pointf first = {0};
+  static const char *const limits[] = {NULL, "10000000", "inf", "1e400"};
   for (size_t at = 0; at < sizeof(graphs) / sizeof(graphs[0]); at++) {
-    Agraph_t *graph = agmemread(graphs[at]);
-    if (graph == NULL) {
-      fputs("a limit past a million: no graph read\n", stderr);
-      return 1;
+    pointf first = {0};
+    for (size_t l = 0; l < sizeof(limits) / sizeof(limits[0]); l++) {
+      char text[256];
+      if (limits[l] == NULL) {
+        snprintf(text, sizeof(text), "digraph { %s%s }", graphs[at].before,
+                 graphs[at].rest);
+      } else {
+        snprintf(text, sizeof(text), "digraph { %s%s=\"%s\"; %s }",
+                 graphs[at].before, graphs[at].limit, limits[l],
+                 graphs[at].rest);
+      }
+      Agraph_t *graph = agmemread(text);
+      if (graph == NULL) {
+        fputs("a limit past a million: no graph read\n", stderr);
+        return 1;
+      }
+      if (gvLayout(gvc, graph, "dot") != 0) {
+        fputs("a limit past a million: no layout\n", stderr);
+        return 1;
+      }
+      const pointf at_ = ND_coord(agnode(graph, (char *)graphs[at].node, 0));
+      if (l == 0) {
+        first = at_;
+      } else if (at_.x != first.x || at_.y != first.y) {
+        fprintf(stderr,
+                "a limit past a million: %s is at %g,%g in %s, and at %g,%g"
+                " with no limit\n",
+                graphs[at].node, at_.x, at_.y, text, first.x, first.y);
+        return 1;
+      }
+      gvFreeLayout(gvc, graph);
+      agclose(graph);
     }
-    if (gvLayout(gvc, graph, "dot") != 0) {
-      fputs("a limit past a million: no layout\n", stderr);
-      return 1;
-    }
-    const pointf a = ND_coord(agnode(graph, "a", 0));
-    if (at == 0) {
-      first = a;
-    } else if (a.x != first.x || a.y != first.y) {
-      fprintf(stderr,
-              "a limit past a million: a is at %g,%g in %s, and at %g,%g with no"
-              " limit\n",
-              a.x, a.y, graphs[at], first.x, first.y);
-      return 1;
-    }
-    gvFreeLayout(gvc, graph);
-    agclose(graph);
   }
   return 0;
 }
