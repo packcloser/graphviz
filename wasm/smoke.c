@@ -4516,6 +4516,98 @@ static int ortho_over_boxes_that_overlap(GVC_t *gvc) {
   return bad;
 }
 
+/* One graph laid out twice in one instance: a place given with two
+ * coordinates under dim=3 took its third from a generator seeded only
+ * afterwards, and the second drawing differed from the first. */
+static int one_graph_twice_one_drawing(GVC_t *gvc) {
+  const char *text =
+      "digraph { dim=\"3\"; n0; n1; n2 [pos=\"0.5,-2\"]; n3; n4;"
+      " n5 [pos=\"1,0.5!\"]; n6; n7; n0 -> n1; n0 -> n2; n1 -> n3;"
+      " n2 -> n4; n3 -> n5; n3 -> n6; n5 -> n7; }";
+  char *first = NULL;
+  for (int turn = 0; turn < 3; turn++) {
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL || gvLayout(gvc, graph, "neato") != 0) {
+      fputs("one graph laid out twice: no layout\n", stderr);
+      return 1;
+    }
+    char *data = NULL;
+    size_t length = 0;
+    if (gvRenderData(gvc, graph, "dot", &data, &length) != 0 || length == 0) {
+      fputs("one graph laid out twice: not written\n", stderr);
+      return 1;
+    }
+    if (first == NULL) {
+      first = strdup(data);
+    } else if (strcmp(first, data) != 0) {
+      fputs("one graph laid out twice: two drawings\n", stderr);
+      return 1;
+    }
+    gvFreeRenderData(data);
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  free(first);
+  return 0;
+}
+
+/* splines=ortho after overlap removal left nodes near 1e17 points: a cell
+ * there has no height, the overlap test passed, and the router stopped. */
+static int ortho_over_cells_with_no_height(GVC_t *gvc) {
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int bad = drawn_at_numbers(
+      gvc, "neato",
+      "graph { splines=ortho; overlap=scale;"
+      " node [shape=box, width=\"0.1\", height=\"1.0\"];"
+      " f0 [pos=\"0.001,500000!\"]; f1 [pos=\"0.001000000036,500000!\"];"
+      " f2 [pos=\"0.001000000072,500000!\"]; z [pos=\"0,0!\"];"
+      " z2 [pos=\"0.000000000036,0!\"]; f0 -- f1; f1 -- f2; }",
+      0, "ortho over cells with no height");
+  agseterr(said);
+  return bad;
+}
+
+/* ratio=fill with a size on a graph with no node: the scale was the size
+ * over 0, and the bounding box was written as no number. */
+static int a_ratio_on_no_node(GVC_t *gvc) {
+  static const char *const engines[] = {"neato", "fdp", "twopi", "circo",
+                                        "dot"};
+  static const char *const texts[] = {"graph { ratio=fill; size=3; }",
+                                      "graph { ratio=expand; size=3; }",
+                                      "graph { ratio=2; }"};
+  for (size_t e = 0; e < sizeof(engines) / sizeof(engines[0]); e++) {
+    for (size_t t = 0; t < sizeof(texts) / sizeof(texts[0]); t++) {
+      Agraph_t *graph = agmemread(texts[t]);
+      if (graph == NULL || gvLayout(gvc, graph, engines[e]) != 0) {
+        fprintf(stderr, "a ratio on no node, %s: no layout\n", engines[e]);
+        return 1;
+      }
+      if (!isfinite(GD_bb(graph).LL.x) || !isfinite(GD_bb(graph).LL.y) ||
+          !isfinite(GD_bb(graph).UR.x) || !isfinite(GD_bb(graph).UR.y)) {
+        fprintf(stderr, "a ratio on no node, %s: a box that is no number\n",
+                engines[e]);
+        return 1;
+      }
+      gvFreeLayout(gvc, graph);
+      agclose(graph);
+    }
+  }
+  return 0;
+}
+
+/* packmode=array with a thousand million columns, then rows: a width or a
+ * height was allocated for each, and the allocator exited the instance. */
+static int an_array_of_too_many_columns(GVC_t *gvc) {
+  return drawn_at_numbers(
+             gvc, "neato",
+             "graph { packmode=\"array_c1000000000\"; a -- b; c; }", 0,
+             "an array of too many columns") != 0 ||
+         drawn_at_numbers(
+             gvc, "twopi",
+             "graph { packmode=\"array_r2147483647\"; a -- b; c; d; }", 0,
+             "an array of too many rows");
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4620,7 +4712,11 @@ int main(void) {
       ortho_with_a_margin_that_shrinks(gvc) != 0 ||
       a_component_too_large_to_pack(gvc) != 0 ||
       a_label_placed_far_away(gvc) != 0 ||
-      ortho_over_boxes_that_overlap(gvc) != 0) {
+      ortho_over_boxes_that_overlap(gvc) != 0 ||
+      one_graph_twice_one_drawing(gvc) != 0 ||
+      ortho_over_cells_with_no_height(gvc) != 0 ||
+      a_ratio_on_no_node(gvc) != 0 ||
+      an_array_of_too_many_columns(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

@@ -1961,6 +1961,49 @@ edit "${gv}/lib/neatogen/neatosplines.c" \
   's/^	if ((legal = Plegal_arrangement(obs, npoly))) {$/	if ((legal = Plegal_arrangement(obs, npoly) \&\& (edgetype != EDGETYPE_ORTHO || packcloser_boxes_apart(g)))) {/' \
   '^	if ((legal = Plegal_arrangement(obs, npoly) && (edgetype != EDGETYPE_ORTHO || packcloser_boxes_apart(g)))) {$' "the arrangement ortho is tried on"
 
+# neato reads drand48 before it seeds it (checkStart, lib/neatogen/
+# neatoinit.c): for the coordinates a place lacks under a dim above 2
+# (user_pos), and for the ones start=regular leaves to chance under such a
+# dim (initRegular). The first layout of an instance reads the state a
+# fresh instance has, every later one the state the last layout left, and
+# one such graph laid out twice gives two drawings. gvLayoutJobs, which
+# already restarts rand, puts drand48's state back to the one a fresh
+# instance of this C library has, all zeroes, so no layout reads the state
+# the last one left.
+edit "${gvlayout}" \
+  's/^    int rc; gvusershape_layout_begins(); emit_once_reset(); user_shapes_layout_begins(); srand(1);$/& { unsigned short packcloser_fresh[3] = {0, 0, 0}; seed48(packcloser_fresh); }/' \
+  '^    int rc; gvusershape_layout_begins(); emit_once_reset(); user_shapes_layout_begins(); srand(1); { unsigned short packcloser_fresh\[3\] = {0, 0, 0}; seed48(packcloser_fresh); }$' "gvLayoutJobs' drand48 state"
+
+# The test that keeps the orthogonal router off cells that overlap reads a
+# cell at a place so far that its height, or its width, is less than a
+# double can part there: top equals bottom, no cell overlaps another by a
+# strict test, and the router stops on an index past its list (upstream
+# stops on the same assertion). A cell with no width or no height is taken
+# as an overlap, and the edges are drawn straight with the usual warning.
+edit "${gv}/lib/neatogen/neatosplines.c" \
+  's/if (!isfinite(bb\[i\]\[0\]) || !isfinite(bb\[i\]\[1\]) || !isfinite(bb\[i\]\[2\]) || !isfinite(bb\[i\]\[3\])) { free(bb); return false; }/if (!isfinite(bb[i][0]) || !isfinite(bb[i][1]) || !isfinite(bb[i][2]) || !isfinite(bb[i][3]) || !(bb[i][0] < bb[i][2]) || !(bb[i][1] < bb[i][3])) { free(bb); return false; }/' \
+  '!isfinite(bb\[i\]\[3\]) || !(bb\[i\]\[0\] < bb\[i\]\[2\]) || !(bb\[i\]\[1\] < bb\[i\]\[3\])) { free(bb); return false; }' "a router cell with no width or height"
+
+# ratio=fill, expand or a number scales the drawing by the size asked over
+# the size it has (_neato_set_aspect, lib/neatogen/neatosplines.c). A graph
+# with no node has no size: the division gives infinity, 0 times it is no
+# number, and the bounding box is written as "nan,nan,nan,nan" (upstream
+# writes the same). A drawing with no width or no height is left as it is.
+edit "${gv}/lib/neatogen/neatosplines.c" \
+  's/^	if (GD_drawing(g)->ratio_kind == R_FILL) {$/	if (!(GD_bb(g).UR.x > 0) || !(GD_bb(g).UR.y > 0)) return translated; if (GD_drawing(g)->ratio_kind == R_FILL) {/' \
+  '^	if (!(GD_bb(g).UR.x > 0) || !(GD_bb(g).UR.y > 0)) return translated; if (GD_drawing(g)->ratio_kind == R_FILL) {$' "the ratio of a drawing with no size"
+
+# packmode=array_c<n> or array_r<n> asks for n rows or columns, and
+# arrayRects (lib/pack/pack.c) allocates a width or a height for each: a
+# count near a thousand million is more than a 32-bit instance has, and the
+# allocator exits it (upstream, with 64-bit addresses, allocates the lot and
+# draws). Rows and columns past the number of components stay empty and
+# take no room, so the count is held to that number: the drawing is the one
+# upstream gives.
+edit "${gv}/lib/pack/pack.c" \
+  's/^  sz = pinfo->sz;$/& if (ng > 0 \&\& sz > 0 \&\& (size_t)sz > ng) sz = (int)ng;/' \
+  '^  sz = pinfo->sz; if (ng > 0 && sz > 0 && (size_t)sz > ng) sz = (int)ng;$' "arrayRects' count of rows or columns"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
