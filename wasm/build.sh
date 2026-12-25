@@ -1805,6 +1805,15 @@ edit "${gv}/lib/neatogen/constraint.c" \
   's/^		assert (delta <= 0xFFFF);$/		if (!(delta <= 0xFFFF)) delta = 0xFFFF;/' \
   '^		if (!(delta <= 0xFFFF)) delta = 0xFFFF;$' mkNConstraintG
 
+# neato's smart start (start=self, lib/neatogen/stress.c) starts each
+# dimension along one axis of a subspace that has as many axes as the graph
+# has nodes, 50 at most, and gave dimension k the axis k: with dim above the
+# number of nodes that is past the array, 8 bytes written for each. A
+# dimension past the last axis starts along none.
+edit "${gv}/lib/neatogen/stress.c" \
+  's/^		directions\[k\]\[k\] = 1;$/		if (k < subspace_dim) directions[k][k] = 1;/' \
+  '^		if (k < subspace_dim) directions\[k\]\[k\] = 1;$' "the smart start's axes"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

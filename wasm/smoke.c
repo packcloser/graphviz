@@ -4328,6 +4328,19 @@ static int a_sep_past_a_least_length(GVC_t *gvc) {
       "a sep past a least length");
 }
 
+/* start=self with more dimensions than nodes wrote past the array of the
+ * directions it starts along, and the heap's own records with it. */
+static int more_dimensions_than_nodes(GVC_t *gvc) {
+  for (int round = 0; round < 3; round++) {
+    if (drawn_at_numbers(gvc, "neato",
+                         "graph { start=self; dim=10; a -- c; b -- c; }", 0,
+                         "more dimensions than nodes") != 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4423,7 +4436,8 @@ int main(void) {
       no_node_leaves_no_block(gvc) != 0 ||
       a_root_is_not_its_subgraph(gvc) != 0 ||
       a_path_that_was_not_found(gvc) != 0 ||
-      a_sep_past_a_least_length(gvc) != 0) {
+      a_sep_past_a_least_length(gvc) != 0 ||
+      more_dimensions_than_nodes(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
