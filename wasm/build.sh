@@ -2101,6 +2101,16 @@ edit "${gv}/lib/neatogen/neatoinit.c" \
   's|^	    /\* cleanup and remove component subgraphs \*/$|& if (n_cc <= 1) { free_scan_graph(g); GD_neato_nlist(g) = NULL; GD_dist(g) = NULL; GD_spring(g) = NULL; GD_sum_t(g) = NULL; }|' \
   '^	    /\* cleanup and remove component subgraphs \*/ if (n_cc <= 1) { free_scan_graph(g); GD_neato_nlist(g) = NULL; GD_dist(g) = NULL; GD_spring(g) = NULL; GD_sum_t(g) = NULL; }$' "neato_layout's clean-up"
 
+# neato's mode=sgd (lib/neatogen/sgd.c) takes its first step sizes from the
+# weight of its first term before it looks at how many terms it made. A
+# graph, or a component of one laid out apart, of two nodes or more with
+# every node pinned makes none: the list is an allocation of no size, and the
+# read is past its end (upstream reads the same). With no term there is no
+# step to size.
+edit "${gv}/lib/neatogen/sgd.c" \
+  's/^  float w_min = terms\[0\]\.w, w_max = terms\[0\]\.w;$/  float w_min = n_terms > 0 ? terms[0].w : 1, w_max = w_min;/' \
+  '^  float w_min = n_terms > 0 ? terms\[0\]\.w : 1, w_max = w_min;$' "sgd's first term"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

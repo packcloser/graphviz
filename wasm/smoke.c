@@ -4800,6 +4800,37 @@ static int kk_with_pack_frees_its_tables(GVC_t *gvc) {
   return 0;
 }
 
+/* neato, mode=sgd, every node pinned: no term is made, and the first one
+ * was read. The read changed no drawing, so this shows only that such a
+ * graph is laid out with its nodes where they were pinned; the build's own
+ * check is what tells that the read is gone. */
+static int sgd_with_every_node_pinned(GVC_t *gvc) {
+  static const char *const texts[] = {
+      "graph { mode=sgd; a [pos=\"0,0!\"]; b [pos=\"1,0!\"]; a -- b; }",
+      "graph { mode=sgd; a [pos=\"0,0!\"]; b [pos=\"1,0!\"]; a -- b; c -- d; }"};
+  for (size_t t = 0; t < sizeof(texts) / sizeof(texts[0]); t++) {
+    Agraph_t *graph = agmemread(texts[t]);
+    if (graph == NULL || gvLayout(gvc, graph, "neato") != 0) {
+      fputs("sgd with every node pinned: no layout\n", stderr);
+      return 1;
+    }
+    {
+      Agnode_t *a = agnode(graph, "a", 0);
+      Agnode_t *b = agnode(graph, "b", 0);
+      const double dx = ND_coord(b).x - ND_coord(a).x;
+      const double dy = ND_coord(b).y - ND_coord(a).y;
+      if (!(fabs(dx - 72) < 0.01) || !(fabs(dy) < 0.01)) {
+        fprintf(stderr, "sgd with every node pinned: b is %g,%g from a\n", dx,
+                dy);
+        return 1;
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4915,7 +4946,8 @@ int main(void) {
       fdp_with_no_places_from_packing(gvc) != 0 ||
       osage_with_no_places_from_packing(gvc) != 0 ||
       kk_with_no_node(gvc) != 0 ||
-      kk_with_pack_frees_its_tables(gvc) != 0) {
+      kk_with_pack_frees_its_tables(gvc) != 0 ||
+      sgd_with_every_node_pinned(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
