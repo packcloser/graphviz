@@ -4567,6 +4567,34 @@ static int ortho_over_cells_with_no_height(GVC_t *gvc) {
   return bad;
 }
 
+/* ratio=fill with a size on a graph with no node: the scale was the size
+ * over 0, and the bounding box was written as no number. */
+static int a_ratio_on_no_node(GVC_t *gvc) {
+  static const char *const engines[] = {"neato", "fdp", "twopi", "circo",
+                                        "dot"};
+  static const char *const texts[] = {"graph { ratio=fill; size=3; }",
+                                      "graph { ratio=expand; size=3; }",
+                                      "graph { ratio=2; }"};
+  for (size_t e = 0; e < sizeof(engines) / sizeof(engines[0]); e++) {
+    for (size_t t = 0; t < sizeof(texts) / sizeof(texts[0]); t++) {
+      Agraph_t *graph = agmemread(texts[t]);
+      if (graph == NULL || gvLayout(gvc, graph, engines[e]) != 0) {
+        fprintf(stderr, "a ratio on no node, %s: no layout\n", engines[e]);
+        return 1;
+      }
+      if (!isfinite(GD_bb(graph).LL.x) || !isfinite(GD_bb(graph).LL.y) ||
+          !isfinite(GD_bb(graph).UR.x) || !isfinite(GD_bb(graph).UR.y)) {
+        fprintf(stderr, "a ratio on no node, %s: a box that is no number\n",
+                engines[e]);
+        return 1;
+      }
+      gvFreeLayout(gvc, graph);
+      agclose(graph);
+    }
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4673,7 +4701,8 @@ int main(void) {
       a_label_placed_far_away(gvc) != 0 ||
       ortho_over_boxes_that_overlap(gvc) != 0 ||
       one_graph_twice_one_drawing(gvc) != 0 ||
-      ortho_over_cells_with_no_height(gvc) != 0) {
+      ortho_over_cells_with_no_height(gvc) != 0 ||
+      a_ratio_on_no_node(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

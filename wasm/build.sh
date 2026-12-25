@@ -1984,6 +1984,15 @@ edit "${gv}/lib/neatogen/neatosplines.c" \
   's/if (!isfinite(bb\[i\]\[0\]) || !isfinite(bb\[i\]\[1\]) || !isfinite(bb\[i\]\[2\]) || !isfinite(bb\[i\]\[3\])) { free(bb); return false; }/if (!isfinite(bb[i][0]) || !isfinite(bb[i][1]) || !isfinite(bb[i][2]) || !isfinite(bb[i][3]) || !(bb[i][0] < bb[i][2]) || !(bb[i][1] < bb[i][3])) { free(bb); return false; }/' \
   '!isfinite(bb\[i\]\[3\]) || !(bb\[i\]\[0\] < bb\[i\]\[2\]) || !(bb\[i\]\[1\] < bb\[i\]\[3\])) { free(bb); return false; }' "a router cell with no width or height"
 
+# ratio=fill, expand or a number scales the drawing by the size asked over
+# the size it has (_neato_set_aspect, lib/neatogen/neatosplines.c). A graph
+# with no node has no size: the division gives infinity, 0 times it is no
+# number, and the bounding box is written as "nan,nan,nan,nan" (upstream
+# writes the same). A drawing with no width or no height is left as it is.
+edit "${gv}/lib/neatogen/neatosplines.c" \
+  's/^	if (GD_drawing(g)->ratio_kind == R_FILL) {$/	if (!(GD_bb(g).UR.x > 0) || !(GD_bb(g).UR.y > 0)) return translated; if (GD_drawing(g)->ratio_kind == R_FILL) {/' \
+  '^	if (!(GD_bb(g).UR.x > 0) || !(GD_bb(g).UR.y > 0)) return translated; if (GD_drawing(g)->ratio_kind == R_FILL) {$' "the ratio of a drawing with no size"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
