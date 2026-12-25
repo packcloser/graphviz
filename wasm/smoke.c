@@ -4831,6 +4831,45 @@ static int sgd_with_every_node_pinned(GVC_t *gvc) {
   return 0;
 }
 
+/* neato: a layout with packing off freed after a layout with packing on
+ * kept its node list and tables, and so did a nop layout. */
+static int tables_freed_after_a_packed_layout(GVC_t *gvc) {
+  static const struct {
+    const char *engine;
+    const char *graph;
+  } cases[] = {
+      {"neato", "graph { mode=KK; a -- b; b -- c; }"},
+      {"nop", "graph { a [pos=\"0,0\"]; b [pos=\"72,0\"]; a -- b; }"}};
+  for (size_t k = 0; k < sizeof(cases) / sizeof(cases[0]); k++) {
+    long at = 0;
+    for (int turn = 0; turn < 4; turn++) {
+      if (turn == 1) {
+        at = blocks_live;
+      }
+      Agraph_t *first = agmemread(cases[k].graph);
+      Agraph_t *second = agmemread("graph { pack=10; x -- y; }");
+      if (first == NULL || second == NULL ||
+          gvLayout(gvc, first, cases[k].engine) != 0 ||
+          gvLayout(gvc, second, "neato") != 0) {
+        fputs("tables after a packed layout: no layout\n", stderr);
+        return 1;
+      }
+      gvFreeLayout(gvc, first);
+      gvFreeLayout(gvc, second);
+      agclose(first);
+      agclose(second);
+    }
+    if (blocks_live != at) {
+      fprintf(stderr,
+              "tables after a packed layout: %ld blocks left by three rounds"
+              " under %s\n",
+              blocks_live - at, cases[k].engine);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4947,7 +4986,8 @@ int main(void) {
       osage_with_no_places_from_packing(gvc) != 0 ||
       kk_with_no_node(gvc) != 0 ||
       kk_with_pack_frees_its_tables(gvc) != 0 ||
-      sgd_with_every_node_pinned(gvc) != 0) {
+      sgd_with_every_node_pinned(gvc) != 0 ||
+      tables_freed_after_a_packed_layout(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

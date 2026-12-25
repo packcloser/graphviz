@@ -2111,6 +2111,19 @@ edit "${gv}/lib/neatogen/sgd.c" \
   's/^  float w_min = terms\[0\]\.w, w_max = terms\[0\]\.w;$/  float w_min = n_terms > 0 ? terms[0].w : 1, w_max = w_min;/' \
   '^  float w_min = n_terms > 0 ? terms\[0\]\.w : 1, w_max = w_min;$' "sgd's first term"
 
+# neato_cleanup_graph (lib/neatogen/neatoinit.c) frees the node list and the
+# tables a layout kept on the root only when Pack, a variable of the file,
+# says packing is off; Pack holds what the last layout set, not what this
+# graph was laid out with, and 0, which reads as packing on, before any
+# layout set it. A graph laid out with packing off and freed after another
+# was laid out with packing on kept them (568 bytes for three nodes under
+# mode=KK), and so did every nop layout that no layout with packing off came
+# before; upstream leaks the same. They are freed whatever the last layout
+# was: a root that keeps none holds null pointers.
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  '/^static void neato_cleanup_graph/,/^}/s,^    if (Nop || Pack < 0) {$,    { /* whatever the last layout set */,' \
+  '^    { /\* whatever the last layout set \*/$' "neato_cleanup_graph's test"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

@@ -138,6 +138,7 @@
 # to lay out and free a graph with no node under mode=KK,
 # to lay out and free one component under mode=KK with pack set, counting blocks,
 # to lay out two pinned nodes, alone then beside a free pair, under mode=sgd,
+# to lay out a graph with packing off, then one with packing on, and free both, counting blocks,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -285,4 +286,5 @@ echo "osage: packmode=aspect leaves a bounding box round its nodes"
 echo "neato: mode=KK on a graph with no node is laid out and freed"
 echo "neato: mode=KK with pack set leaves no block behind"
 echo "neato: mode=sgd with every node pinned leaves them in place"
+echo "neato: a layout freed after a packed one leaves no block behind"
 echo "the dot engine: 5 nodes laid out"
