@@ -4608,6 +4608,29 @@ static int an_array_of_too_many_columns(GVC_t *gvc) {
              "an array of too many rows");
 }
 
+/* splines=ortho over a column of 1,500 boxes: the router called itself
+ * once a trapezoid and ran out of call stack. */
+static int ortho_over_a_tall_column(GVC_t *gvc) {
+  enum { boxes = 1500 };
+  char *text = malloc(64 * boxes + 256);
+  if (text == NULL) {
+    fputs("ortho over a tall column: no memory\n", stderr);
+    return 1;
+  }
+  size_t at = (size_t)sprintf(
+      text, "graph { splines=ortho; node [shape=box, width=1, height=0.5]; ");
+  for (int i = 0; i < boxes; i++) {
+    at += (size_t)sprintf(text + at, "n%d [pos=\"0,%d!\"]; ", i, i);
+  }
+  sprintf(text + at, "n0 -- n1; }");
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int bad =
+      drawn_at_numbers(gvc, "neato", text, 0, "ortho over a tall column");
+  agseterr(said);
+  free(text);
+  return bad;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4716,7 +4739,8 @@ int main(void) {
       one_graph_twice_one_drawing(gvc) != 0 ||
       ortho_over_cells_with_no_height(gvc) != 0 ||
       a_ratio_on_no_node(gvc) != 0 ||
-      an_array_of_too_many_columns(gvc) != 0) {
+      an_array_of_too_many_columns(gvc) != 0 ||
+      ortho_over_a_tall_column(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
