@@ -4378,6 +4378,16 @@ static int hier_with_a_short_edge(GVC_t *gvc) {
                           0, "mode=hier with short edges and three dimensions");
 }
 
+/* splines=ortho in a drawing wider than an int holds: its sums of lengths
+ * wrapped, and the queue they are kept in stopped on an assertion. */
+static int ortho_in_a_drawing_past_an_int(GVC_t *gvc) {
+  return drawn_at_numbers(
+      gvc, "twopi",
+      "digraph { splines=ortho; overlap=false; voro_margin=\"1e6\";"
+      " n0 [width=72]; n5 -> n0; }",
+      0, "ortho in a drawing past an int");
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4476,7 +4486,8 @@ int main(void) {
       a_sep_past_a_least_length(gvc) != 0 ||
       more_dimensions_than_nodes(gvc) != 0 ||
       nop_keeps_labels_it_moves(gvc) != 0 ||
-      hier_with_a_short_edge(gvc) != 0) {
+      hier_with_a_short_edge(gvc) != 0 ||
+      ortho_in_a_drawing_past_an_int(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

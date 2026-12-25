@@ -1859,6 +1859,17 @@ edit "${gv}/lib/neatogen/quad_prog_solve.c" \
   's|^		    if (desired_place\[node\] == cur_place) {$|		    if (!(desired_place[node] < cur_place) \&\& !(desired_place[node] > cur_place)) {|' \
   '^		    if (!(desired_place\[node\] < cur_place) && !(desired_place\[node\] > cur_place)) {$' "the nodes that stay in a block"
 
+# splines=ortho finds its routes by lengths summed in an int
+# (lib/ortho/sgraph.c). A drawing wider and taller than an int holds, which
+# overlap removal makes of a voro_margin of a million, wrapped the sums and
+# stopped on the assertion of the queue they are kept in. mkMaze answers
+# with no maze for a drawing whose width and height pass a thousand million
+# points, as it does for a maze that is not whole: the edges are drawn
+# straight. Applied to maze.c as the patch above left it.
+edit "${gv}/lib/ortho/maze.c" \
+  's/^  if (!chkSgraph(mp->sg)) {$/  if (!chkSgraph(mp->sg) || !(BB.UR.x - BB.LL.x + BB.UR.y - BB.LL.y < 1e9)) {/' \
+  '^  if (!chkSgraph(mp->sg) || !(BB.UR.x - BB.LL.x + BB.UR.y - BB.LL.y < 1e9)) {$' "mkMaze's check"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
