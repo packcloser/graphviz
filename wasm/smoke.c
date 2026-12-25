@@ -3382,6 +3382,40 @@ static int dot_leaves_no_block(GVC_t *gvc) {
   return 0;
 }
 
+/* What removes overlaps by Voronoi cells leaves no block: it kept the corners
+ * of every cell but the first node's, of every round. */
+static int overlap_removal_leaves_no_block(GVC_t *gvc) {
+  static const char text[] =
+      "digraph { splines=false; overlap=false; n0 [fixedsize=true]; n1;"
+      " n1 -> n0; n0 -> n1 [headlabel=\"H\"]; }";
+  Agraph_t *graph = agmemread(text);
+  if (graph == NULL) {
+    fputs("overlap removal leaves no block: no graph read\n", stderr);
+    return 1;
+  }
+  enum { settle = 5, rounds = 20 };
+  long at = 0;
+  for (int round = 0; round < settle + rounds; round++) {
+    if (round == settle) {
+      at = blocks_live;
+    }
+    agreseterrors();
+    if (gvLayout(gvc, graph, "fdp") != 0 || agreseterrors() != 0) {
+      fputs("overlap removal leaves no block: no layout\n", stderr);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+  }
+  if (blocks_live != at) {
+    fprintf(stderr,
+            "overlap removal leaves no block: %ld blocks left by %d layouts\n",
+            blocks_live - at, (int)rounds);
+    return 1;
+  }
+  agclose(graph);
+  return 0;
+}
+
 /* Every engine gives every node a place that is a number and every edge a
  * line of numbers. A place that is none stopped what places labels, or what
  * looks for the middle of an edge. */
@@ -3689,7 +3723,8 @@ int main(void) {
       labelled_subgraphs_laid_out(gvc) != 0 ||
       clusters_sharing_nodes_laid_out(gvc) != 0 || dot_keeps_nothing(gvc) != 0 ||
       dot_leaves_no_block(gvc) != 0 || neato_leaves_no_block(gvc) != 0 ||
-      every_node_at_a_number(gvc) != 0) {
+      every_node_at_a_number(gvc) != 0 ||
+      overlap_removal_leaves_no_block(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

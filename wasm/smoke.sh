@@ -208,4 +208,5 @@ echo "the dot engine: eight graphs laid out and freed a thousand times each, and
 echo "the dot engine: graphs laid out and freed twenty-five times each, and no block is left"
 echo "the neato engine: a graph with a weight laid out and freed twenty-five times, and no block is left"
 echo "the other engines: graphs that left a node at no number laid out, every node and edge at numbers"
+echo "the fdp engine: a graph whose overlaps are removed laid out and freed twenty-five times, and no block is left"
 echo "the dot engine: 5 nodes laid out"

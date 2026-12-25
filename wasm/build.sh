@@ -1397,6 +1397,19 @@ edit "${gv}/lib/sfdpgen/sfdpinit.c" \
   's/^	    ND_pos(n)\[i\] = npos\[i\];$/	    if (!isfinite(npos[i])) { npos[i] = 0; agerrorf("sfdp gave node %s a place that is no number\\n", agnameof(n)); } ND_pos(n)[i] = npos[i];/' \
   '^	    if (!isfinite(npos\[i\])) { npos\[i\] = 0; agerrorf("sfdp gave node %s a place that is no number' sfdpLayout
 
+# The Voronoi adjustment keeps an array of corners for each node's cell
+# (addVertex, lib/neatogen/info.c). sortSites forgets every array at the
+# start of a round without freeing it, and freeNodes frees the first node's
+# only: 64 bytes a layout under fdp of `digraph { splines=false;
+# overlap=false; n0 [fixedsize=true]; n1; n1 -> n0; n0 -> n1 [headlabel="H"]; }`.
+# Each array is freed where it is forgotten.
+edit "${gv}/lib/neatogen/adjust.c" \
+  's/^	breakPoly(\&nodeInfo\[i\].poly);$/	breakPoly(\&nodeInfo[i].poly); free(nodeInfo[i].verts); nodeInfo[i].verts = NULL;/' \
+  '^	breakPoly(&nodeInfo\[i\].poly); free(nodeInfo\[i\].verts); nodeInfo\[i\].verts = NULL;$' freeNodes
+edit "${gv}/lib/neatogen/adjust.c" \
+  '/^static void sortSites/,/^}/s/^	ip->verts = NULL;$/	free(ip->verts); ip->verts = NULL;/' \
+  '^	free(ip->verts); ip->verts = NULL;$' sortSites
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count
