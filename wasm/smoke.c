@@ -367,10 +367,152 @@ static int a_rank_with_no_node(GVC_t *gvc) {
   return 0;
 }
 
-/* An attribute read as a number takes "inf" and "nan" for numbers, and what
- * draws an arrow or sizes a polygon asserted that what it worked out from
- * one was finite: the library stopped. Each is laid out and written as if
- * the attribute were not set. */
+/* nslimit and nslimit1 past a million, or infinite: dot read each as no
+ * number, which is 0 to atof, and gave network simplex no iteration. Each
+ * graph is laid out as it is with no limit. nslimit is read where the nodes
+ * are placed and nslimit1 where they are ranked, by dot's older ranking and
+ * by newrank: the node looked at is one that no iteration leaves elsewhere. */
+static int a_limit_past_a_million_is_a_limit(GVC_t *gvc) {
+  static const struct {
+    const char *limit, *before, *rest, *node;
+  } graphs[] = {
+      {"nslimit", "", "a -> b; a -> c; b -> d; c -> d; d -> a;", "a"},
+      {"nslimit1", "", "a -> b -> c -> d; a -> x -> d; a -> y -> d;", "y"},
+      {"nslimit1", "newrank=true; ",
+       "a -> b -> c -> d; a -> x -> d; a -> y -> d;", "y"},
+  };
+  static const char *const limits[] = {NULL, "10000000", "inf", "1e400"};
+  for (size_t at = 0; at < sizeof(graphs) / sizeof(graphs[0]); at++) {
+    pointf first = {0};
+    for (size_t l = 0; l < sizeof(limits) / sizeof(limits[0]); l++) {
+      char text[256];
+      if (limits[l] == NULL) {
+        snprintf(text, sizeof(text), "digraph { %s%s }", graphs[at].before,
+                 graphs[at].rest);
+      } else {
+        snprintf(text, sizeof(text), "digraph { %s%s=\"%s\"; %s }",
+                 graphs[at].before, graphs[at].limit, limits[l],
+                 graphs[at].rest);
+      }
+      Agraph_t *graph = agmemread(text);
+      if (graph == NULL) {
+        fputs("a limit past a million: no graph read\n", stderr);
+        return 1;
+      }
+      if (gvLayout(gvc, graph, "dot") != 0) {
+        fputs("a limit past a million: no layout\n", stderr);
+        return 1;
+      }
+      const pointf at_ = ND_coord(agnode(graph, (char *)graphs[at].node, 0));
+      if (l == 0) {
+        first = at_;
+      } else if (at_.x != first.x || at_.y != first.y) {
+        fprintf(stderr,
+                "a limit past a million: %s is at %g,%g in %s, and at %g,%g"
+                " with no limit\n",
+                graphs[at].node, at_.x, at_.y, text, first.x, first.y);
+        return 1;
+      }
+      gvFreeLayout(gvc, graph);
+      agclose(graph);
+    }
+  }
+  return 0;
+}
+
+/* A place past a million points: neato and fdp read it as no number, with an
+ * error, and the pin was gone. A layout can be that large (a million points
+ * is 13,889 inches), and neato reads one back in points. With inputscale=72
+ * a place is in points and the node stays where it is put, and so it is for
+ * a graph laid out already, which neato -n reads (Nop); a place past
+ * seventy-two million points, or past a million inches, is still none. */
+static int a_place_past_a_million_points_kept(GVC_t *gvc) {
+  static const char *const engines[] = {"neato", "fdp"};
+  for (size_t at = 0; at < sizeof(engines) / sizeof(engines[0]); at++) {
+    Agraph_t *graph = agmemread(
+        "graph { inputscale=72; a [pos=\"2000000,0!\"]; b [pos=\"0,0!\"];"
+        " a -- b }");
+    if (graph == NULL) {
+      fputs("a place past a million: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    const int failed = gvLayout(gvc, graph, engines[at]) != 0;
+    const int errors = agreseterrors();
+    const double apart = ND_coord(agnode(graph, "a", 0)).x -
+                         ND_coord(agnode(graph, "b", 0)).x;
+    if (failed || errors != 0 || fabs(apart - 2000000) > 1) {
+      fprintf(stderr,
+              "a place past a million: %s puts a %g points from b with %d"
+              " errors, for 2000000 and none\n",
+              engines[at], apart, errors);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  {
+    extern int Nop;
+    Agraph_t *graph = agmemread(
+        "graph { graph [bb=\"0,0,2000100,100\"];"
+        " a [pos=\"27,18\", width=0.75, height=0.5];"
+        " b [pos=\"2000000,18\", width=0.75, height=0.5]; a -- b; }");
+    if (graph == NULL) {
+      fputs("a place past a million: no graph read\n", stderr);
+      return 1;
+    }
+    agreseterrors();
+    Nop = 2;
+    const int failed = gvLayout(gvc, graph, "neato") != 0;
+    Nop = 0;
+    const int errors = agreseterrors();
+    const double apart = ND_coord(agnode(graph, "b", 0)).x -
+                         ND_coord(agnode(graph, "a", 0)).x;
+    if (failed || errors != 0 || fabs(apart - 1999973) > 1) {
+      fprintf(stderr,
+              "a place past a million: neato reads a graph laid out with b %g"
+              " points from a and %d errors, for 1999973 and none\n",
+              apart, errors);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  static const char *const none[] = {
+      "graph { inputscale=72; a [pos=\"80000000,0!\"]; b [pos=\"0,0!\"];"
+      " a -- b }",
+      "graph { a [pos=\"2000000,0!\"]; b [pos=\"0,0!\"]; a -- b }",
+  };
+  for (size_t at = 0; at < sizeof(none) / sizeof(none[0]); at++) {
+    Agraph_t *graph = agmemread(none[at]);
+    if (graph == NULL) {
+      fputs("a place past a million: no graph read\n", stderr);
+      return 1;
+    }
+    const agerrlevel_t said = agseterr(AGMAX);
+    agreseterrors();
+    gvLayout(gvc, graph, "neato");
+    const int errors = agreseterrors();
+    agseterr(said);
+    const double apart = fabs(ND_coord(agnode(graph, "a", 0)).x -
+                              ND_coord(agnode(graph, "b", 0)).x);
+    if (errors == 0 || apart > 1000000) {
+      fprintf(stderr,
+              "a place past a million: %s keeps a %g points from b\n",
+              none[at], apart);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
+/* Graphviz read "inf", "nan", 1e300 and 1e-300 as the numbers they are, and
+ * an integer of any size, and computed with them: an assertion that a result
+ * was a number stopped the library, or an allocation of that size failed and
+ * it read outside its memory. Each is laid out and written as if the
+ * attribute were not set. */
 static int a_number_that_is_none(GVC_t *gvc) {
   static const char *const graphs[] = {
       "digraph { a -> b [arrowsize=inf] }",
@@ -380,6 +522,11 @@ static int a_number_that_is_none(GVC_t *gvc) {
       "digraph { a -> b [penwidth=\"-inf\"] }",
       "digraph { a [shape=polygon, skew=inf] }",
       "digraph { a [shape=polygon, distortion=nan] }",
+      "digraph { ratio=2147483648; splines=ortho; a -> b }",
+      "digraph { a -> b [arrowsize=\"1e-300\"] }",
+      "digraph { a [fontsize=\"1e300\"]; a -> b }",
+      "digraph { a [peripheries=2147483647] }",
+      "digraph { subgraph cluster_a { a } b -> a [weight=2147483647] }",
   };
   for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
     Agraph_t *graph = agmemread(graphs[k]);
@@ -449,6 +596,196 @@ static int an_integer_past_an_int(GVC_t *gvc) {
   }
   gvFreeLayout(gvc, graph);
   agclose(graph);
+  return 0;
+}
+
+/* fdp took a K of 0, or less, for the length of its springs: no node then
+ * had a place that is a number, and removing overlaps read outside its
+ * arrays. Each node has a place, and no two the same. */
+static int fdp_springs_of_no_length(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { K=0; a -> b; b -> c }",
+      "digraph { K=\"-3\"; a -> b; b -> c }",
+  };
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    Agraph_t *graph = agmemread(graphs[k]);
+    if (graph == NULL) {
+      fprintf(stderr, "fdp, springs of no length, graph %zu: no graph read\n",
+              k);
+      return 1;
+    }
+    agreseterrors();
+    int bad = gvLayout(gvc, graph, "fdp") != 0 || agreseterrors() != 0;
+    for (Agnode_t *n = agfstnode(graph); !bad && n != NULL;
+         n = agnxtnode(graph, n)) {
+      if (!isfinite(ND_coord(n).x) || !isfinite(ND_coord(n).y)) {
+        bad = 1;
+      }
+      for (Agnode_t *m = agnxtnode(graph, n); m != NULL;
+           m = agnxtnode(graph, m)) {
+        if (ND_coord(n).x == ND_coord(m).x && ND_coord(n).y == ND_coord(m).y) {
+          bad = 1;
+        }
+      }
+    }
+    if (bad) {
+      fprintf(stderr, "fdp, springs of no length, graph %zu: a node has no"
+                      " place of its own\n", k);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
+/* What sscanf and atof read, a node's margin, a place, a scale, a ratio:
+ * "inf", "nan" and 1e300 were numbers there too, and neato and fdp asserted
+ * or left the code they say cannot be left. Each graph is laid out, with a
+ * node of a finite size. */
+static int a_margin_that_is_none(GVC_t *gvc) {
+  static const char *const cases[][2] = {
+      {"neato", "digraph { scale=\"1e300\"; a -> b [label=\"L\"] }"},
+      {"neato", "digraph { a [pos=\"inf,inf\"]; a -> b [label=\"L\"] }"},
+      {"fdp", "digraph { ratio=\"1e-300\"; a -> b [label=\"L\"] }"},
+      {"neato", "digraph { splines=polyline; a [margin=inf]; a -> b; a -> b }"},
+      {"neato", "digraph { splines=polyline; a [margin=nan]; a -> b; a -> b }"},
+      {"dot", "digraph { a [margin=inf]; a -> b }"},
+      {"dot", "digraph { a [margin=\"0.1,inf\"]; a -> b }"},
+      {"dot", "digraph { a [shape=record, label=\"x|y\", margin=inf]; a -> b }"},
+  };
+  for (size_t k = 0; k < sizeof(cases) / sizeof(cases[0]); k++) {
+    Agraph_t *graph = agmemread(cases[k][1]);
+    if (graph == NULL) {
+      fprintf(stderr, "a margin that is none, graph %zu: no graph read\n", k);
+      return 1;
+    }
+    /* neato may refuse a place it cannot read, and says so: that is an
+     * answer. What it lays out has a node of a size. */
+    const agerrlevel_t said = agseterr(AGMAX);
+    const int refused = gvLayout(gvc, graph, cases[k][0]) != 0;
+    agseterr(said);
+    const Agnode_t *a = agfstnode(graph);
+    if (!refused && (!isfinite(ND_width(a)) || !isfinite(ND_height(a)) ||
+                     ND_width(a) > 10 || ND_height(a) > 10)) {
+      fprintf(stderr, "a margin that is none, graph %zu: a node of no size\n",
+              k);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
+/* Between two nodes that touch, a polyline's clip at one node passed its
+ * clip at the other, and the drawing got a size larger than what it was
+ * allocated: fdp, placing a label on it, stopped in code it says is never
+ * reached, and neato read outside the drawing. Each edge is drawn with four
+ * points or more, and no error. */
+static int a_polyline_between_nodes_that_touch(GVC_t *gvc) {
+  static const char *const cases[][2] = {
+      {"fdp", "digraph { splines=polyline; overlap=compress;"
+              " n0 [shape=cylinder]; n0 -> n1; n1 -> n0 [xlabel=\"X\"]; }"},
+      {"fdp", "digraph { splines=polyline; overlap=voronoi; n0 [shape=polygon];"
+              " n1 [shape=cylinder]; n1 -> n0; n0 -> n1 [label=\"L\"]; }"},
+      {"neato", "digraph { scale=0.0000001; splines=polyline; a -> b; b -> a }"},
+  };
+  for (size_t k = 0; k < sizeof(cases) / sizeof(cases[0]); k++) {
+    Agraph_t *graph = agmemread(cases[k][1]);
+    if (graph == NULL) {
+      fprintf(stderr, "a polyline between nodes that touch, graph %zu: no"
+                      " graph read\n", k);
+      return 1;
+    }
+    const agerrlevel_t said = agseterr(AGERR);
+    agreseterrors();
+    int bad = gvLayout(gvc, graph, cases[k][0]) != 0 || agreseterrors() > AGWARN;
+    agseterr(said);
+    for (Agnode_t *n = agfstnode(graph); !bad && n != NULL;
+         n = agnxtnode(graph, n)) {
+      for (Agedge_t *e = agfstout(graph, n); e != NULL;
+           e = agnxtout(graph, e)) {
+        if (ED_spl(e) == NULL || ED_spl(e)->size == 0 ||
+            ED_spl(e)->list[0].size < 4 || ED_spl(e)->list[0].size > 64) {
+          bad = 1;
+        }
+      }
+    }
+    if (bad) {
+      fprintf(stderr, "a polyline between nodes that touch, graph %zu: an"
+                      " edge with no drawing of a size\n", k);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
+/* neato, fdp and sfdp stored a count of dimensions past what an unsigned
+ * short holds as 0 and laid out in arrays of no dimension; neato took a
+ * maxiter below 0 for a reason to lay nothing out, every node on one point,
+ * and a voro_margin below 0 for a box inside out. Each graph is laid out,
+ * its two nodes apart. */
+static int a_count_that_is_none(GVC_t *gvc) {
+  static const char *const cases[][2] = {
+      {"neato", "digraph { dimen=65536; a -> b }"},
+      {"neato", "digraph { dim=65536; a -> b }"},
+      {"fdp", "digraph { dim=65536; a -> b }"},
+      {"sfdp", "digraph { dim=65536; a -> b }"},
+      {"neato", "digraph { maxiter=\"-1\"; a -> b }"},
+      {"neato", "digraph { voro_margin=\"-1\"; sep=65536; overlap=voronoi;"
+                " a -> b [xlabel=\"X\"]; }"},
+  };
+  for (size_t k = 0; k < sizeof(cases) / sizeof(cases[0]); k++) {
+    Agraph_t *graph = agmemread(cases[k][1]);
+    if (graph == NULL) {
+      fprintf(stderr, "a count that is none, graph %zu: no graph read\n", k);
+      return 1;
+    }
+    agreseterrors();
+    int bad = gvLayout(gvc, graph, cases[k][0]) != 0 || agreseterrors() != 0;
+    const Agnode_t *a = agfstnode(graph);
+    const Agnode_t *b = agnxtnode(graph, agfstnode(graph));
+    if (!bad && (!isfinite(ND_coord(a).x) || !isfinite(ND_coord(b).y) ||
+                 hypot(ND_coord(a).x - ND_coord(b).x,
+                       ND_coord(a).y - ND_coord(b).y) < 10)) {
+      bad = 1;
+    }
+    if (bad) {
+      fprintf(stderr, "a count that is none, graph %zu: no layout, or the two"
+                      " nodes on one point\n", k);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
+/* An edge of minlen 65536 beside a labelled one: dot made a node for each
+ * rank it crossed and did not come back. The edge is a thousand ranks long,
+ * two thousand with the ranks a label doubles. */
+static int an_edge_longer_than_any(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph { a -> b [label=\"L\"]; a -> b [minlen=65536]; }");
+  if (graph == NULL) {
+    fputs("an edge longer than any: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  if (gvLayout(gvc, graph, "dot") != 0 || agreseterrors() != 0) {
+    fputs("an edge longer than any: no layout\n", stderr);
+    return 1;
+  }
+  const int ranks = ND_rank(agnode(graph, "b", 0)) - ND_rank(agnode(graph, "a", 0));
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  if (ranks != 2000) {
+    fprintf(stderr, "an edge longer than any: %d ranks long\n", ranks);
+    return 1;
+  }
   return 0;
 }
 
@@ -3083,6 +3420,10 @@ int main(void) {
       a_node_below_its_cluster(gvc) != 0 ||
       a_cluster_emptied_by_another(gvc) != 0 ||
       a_number_that_is_none(gvc) != 0 ||
+      a_place_past_a_million_points_kept(gvc) != 0 ||
+      a_limit_past_a_million_is_a_limit(gvc) != 0 ||
+      an_edge_longer_than_any(gvc) != 0 ||
+      a_margin_that_is_none(gvc) != 0 ||
       a_label_beside_a_node_past_an_int(gvc) != 0 ||
       an_integer_past_an_int(gvc) != 0 ||
       an_ordering_edge_turned_round(gvc) != 0 ||
@@ -3097,6 +3438,9 @@ int main(void) {
       a_rank_regrown_under_a_cluster(gvc) != 0 ||
       a_stub_that_misses_its_cluster(gvc) != 0 ||
       fdp_a_node_named_as_a_cluster(gvc) != 0 ||
+      fdp_springs_of_no_length(gvc) != 0 ||
+      a_count_that_is_none(gvc) != 0 ||
+      a_polyline_between_nodes_that_touch(gvc) != 0 ||
       xdot_with_a_tail_not_counted(gvc) != 0 ||
       curved_edges_behind_another(gvc) != 0 ||
       curved_edges_from_their_tails(gvc) != 0 ||

@@ -87,15 +87,6 @@ edit "${gv}/lib/common/labels.c" \
   's/size_t oldsz = lp->u.txt.nspans + 1;/size_t oldsz = lp->u.txt.nspans;/' \
   'size_t oldsz = lp->u.txt.nspans;' storeline
 
-# late_double (lib/common/utils.c) reads a number with strtod, which reads
-# "inf" and "nan" as numbers: an arrowsize, a penwidth or a polygon's skew
-# that is one goes into arithmetic whose result the code that draws an arrow
-# or sizes a polygon asserts is a number, and the library, built with its
-# assertions, stops there. One that is no finite number is no number.
-edit "${gv}/lib/common/utils.c" \
-  's/^  if (p == endp)$/  if (p == endp || !isfinite(rv))/' \
-  '^  if (p == endp || !isfinite(rv))$' late_double
-
 # late_int (lib/common/utils.c) reads an integer into a long and takes one
 # past INT_MAX for unset. wasm32's long is an int: strtol stops at INT_MAX,
 # the test never holds, and a weight of 4294967296 is 2147483647 where
@@ -104,6 +95,13 @@ edit "${gv}/lib/common/utils.c" \
 edit "${gv}/lib/common/utils.c" \
   's/^  long rv = strtol(p, &endp, 10);$/  long long rv = strtoll(p, \&endp, 10);/' \
   '^  long long rv = strtoll(p, &endp, 10);$' late_int
+
+# late_int then takes an integer past a million for unset, where it took
+# one past INT_MAX: a node of 2147483647 peripheries, or an edge of that
+# weight in a cluster, sent the library to read outside what it allocated.
+edit "${gv}/lib/common/utils.c" \
+  's/^  if (p == endp || rv > INT_MAX)$/  if (p == endp || rv > 1000000)/' \
+  '^  if (p == endp || rv > 1000000)$' late_int
 
 # xlhdxload (lib/label/xlabels.c) asserts that the middle of what a label is
 # placed for fits an int, and a node whose height is 4294967296 has its
@@ -871,6 +869,55 @@ apply ortho-coords.patch "${gv}/lib/ortho/maze.c" 8701cadf6508007701a6be022996d7
 apply maze-check.patch "${gv}/lib/ortho/maze.c" daa149bc54b8fbb05bbe8ce7d2753d0cb1aa726cf21a243ed380bc902aeed87d \
   'packcloser: false for a maze with a side that has no cell on one hand'
 
+# clip_and_install (lib/common/splines.c) clips a route at its two nodes by
+# stepping its start forward and its end back to the piece that leaves each
+# node. Between nodes that touch, the start passes the end: the drawing is
+# given a size counted from the wrong side, larger than what was allocated
+# for it, and whatever sizes the drawing next reads outside it, or neato and
+# fdp, placing a label on it, reach the code they say cannot be reached.
+# The start stops at the end: one piece is drawn.
+edit "${gv}/lib/common/splines.c" \
+  's/^  arrow_clip(fe, hn, ps, &start, &end, newspl, info);$/  if (start > end) start = end; arrow_clip(fe, hn, ps, \&start, \&end, newspl, info);/' \
+  '^  if (start > end) start = end; arrow_clip(fe, hn, ps, &start, &end, newspl, info);$' clip_and_install
+
+# neato, fdp and sfdp keep the number of dimensions they lay out in as an
+# unsigned short, and bound it by ten only once it is stored: a dim or dimen
+# of 65536 is 0 there, and the layout reads and writes outside arrays made
+# for no dimension. It is bounded before it is stored.
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  's/^\([[:space:]]*\)GD_ndim(agroot(g)) = \(late_int(.*)\);$/\1GD_ndim(agroot(g)) = MIN(\2, MAXDIM);/' \
+  '^[[:space:]]*GD_ndim(agroot(g)) = MIN(late_int(.*), MAXDIM);$' neato_init_graph
+edit "${gv}/lib/sfdpgen/sfdpinit.c" \
+  's/^\([[:space:]]*\)GD_ndim(agroot(g)) = \(late_int(.*)\);$/\1GD_ndim(agroot(g)) = MIN(\2, MAXDIM);/' \
+  '^[[:space:]]*GD_ndim(agroot(g)) = MIN(late_int(.*), MAXDIM);$' sfdp_init_graph
+edit "${gv}/lib/fdpgen/layout.c" \
+  's/^\([[:space:]]*\)GD_ndim(agroot(g)) = \(late_int(.*)\);$/\1GD_ndim(agroot(g)) = MIN(\2, MAXDIM);/' \
+  '^[[:space:]]*GD_ndim(agroot(g)) = MIN(late_int(.*), MAXDIM);$' fdp_init_graph
+
+# neato takes a maxiter below 0 as it is written and then lays nothing out:
+# every node stays where it started, on one point, for what draws the edges.
+# A maxiter below 0 is not set.
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  's/^    if ((str = agget(g, "maxiter")))$/    if ((str = agget(g, "maxiter")) \&\& atoi(str) >= 0)/' \
+  '^    if ((str = agget(g, "maxiter")) && atoi(str) >= 0)$' neatoLayout
+
+# voro_margin is how far past the nodes the box reaches that neato's Voronoi
+# adjustment works in, as a share of their extent. Below 0 the box is inside
+# out, the nodes get places that are no numbers, and what places a label on
+# an edge reaches code it says cannot be reached. Below 0 is 0, the least
+# the attribute is documented to be.
+edit "${gv}/lib/neatogen/adjust.c" \
+  's/^    const double margin = (marg && \*marg != .\\0.) ? atof(marg) : 0.05;$/    const double margin = (marg \&\& *marg != 0) ? fmax(atof(marg), 0) : 0.05;/' \
+  '^    const double margin = (marg && \*marg != 0) ? fmax(atof(marg), 0) : 0.05;$' chkBoundBox
+
+# fdp takes K, the length it gives a spring, as it is written, and 0 or less
+# as 0: every force is then 0 over 0, no node has a place that is a number,
+# and what removes overlaps afterwards (newpos, lib/neatogen/adjust.c) reads
+# far outside its arrays. K that is no length is the default.
+edit "${gv}/lib/fdpgen/tlayout.c" \
+  's/^  D_K = T_K = late_double(g, agattr_text(g, AGRAPH, "K", NULL), DFLT_K, 0.0);$/& if (T_K <= 0) D_K = T_K = DFLT_K;/' \
+  '^  D_K = T_K = late_double(g, agattr_text(g, AGRAPH, "K", NULL), DFLT_K, 0.0); if (T_K <= 0) D_K = T_K = DFLT_K;$' fdp_initParams
+
 # A graph with a labelled edge is ranked with every edge twice as long and
 # half the rank separation, so that a label has a rank of its own between
 # its edge's ends; dot_rank does it for a graph whose own flag says it has
@@ -1110,6 +1157,66 @@ edit "${gv}/lib/dotgen/dotinit.c" \
   '^    { Agraph_t \*const fill = (GD_flags(g) & NEW_RANK) ? agsubg(g, "_new_rank", 0) : NULL; if (fill) { .*if (aggetrec(v, "dot_fill", 0)) agdelnode(g, v); } if (aggetrec(fill, "dot_fill", 0)) agclose(fill); } } dot_cleanup_graph(g);$' \
   "dot_cleanup's last step"
 
+# dot reads nslimit and nslimit1 with atof (lib/dotgen/position.c and
+# rank.c) and gives network simplex that many times the count of nodes as
+# its iterations. A number past a million is no number here (numbers.c), and
+# atof's no number is 0: `digraph { nslimit=10000000; a -> b; a -> c; b -> d;
+# c -> d; d -> a; }` got no iteration at all and another drawing than the
+# one it has with no limit. The three read the limit with numbers.c's
+# gv_limit, for which a number past a million is a million, and so is an
+# infinite one.
+edit "${gv}/lib/dotgen/position.c" \
+  's/^    maxiter = scale_clamp(agnnodes(g), atof(s));$/    { extern double gv_limit(const char *); maxiter = scale_clamp(agnnodes(g), gv_limit(s)); }/' \
+  '^    { extern double gv_limit(const char \*); maxiter = scale_clamp(agnnodes(g), gv_limit(s)); }$' \
+  "nsiter2's reading of nslimit"
+edit "${gv}/lib/dotgen/rank.c" \
+  's/^    maxiter = scale_clamp(agnnodes(g), atof(s));$/    { extern double gv_limit(const char *); maxiter = scale_clamp(agnnodes(g), gv_limit(s)); }/' \
+  '^    { extern double gv_limit(const char \*); maxiter = scale_clamp(agnnodes(g), gv_limit(s)); }$' \
+  "the two readings of nslimit1" 2
+
+# A number past a million is no number here (numbers.c). A size is in inches
+# and a million of them is past any drawing, but a place can be written in
+# points: neato reads the places of a graph that is laid out already (-n) in
+# points, and so do neato and fdp with inputscale=72. A million points is
+# 13,889 inches, and a layout can be that tall: a chain of 15,000 nodes laid
+# out by dot is, and `neato -n2` read its places as none, with an error for
+# each node and no edge drawn. Where neato and fdp read a place (a node's
+# pos, an edge's, a label's lp, a bb) the limit is a million inches in the
+# unit the place is written in, seventy-two million when that is points:
+# numbers.c's gv_sscanf_place.
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  's/^bool user_pos(attrsym_t \*posptr, attrsym_t \*pinptr, node_t \*np, int nG) {$/int gv_sscanf_place(const char *, const char *, ...); &/' \
+  '^int gv_sscanf_place(const char \*, const char \*, \.\.\.); bool user_pos(attrsym_t \*posptr, attrsym_t \*pinptr, node_t \*np, int nG) {$' \
+  "user_pos, which the reader of places is declared before"
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  '/%lf/s/\([ (!]\)sscanf(/\1gv_sscanf_place(/' \
+  '[ (!]gv_sscanf_place(.*%lf' \
+  "neato's readings of a place" 9
+edit "${gv}/lib/fdpgen/fdpinit.c" \
+  's/^static void initialPositions(graph_t \*g) {$/int gv_sscanf_place(const char *, const char *, ...); &/' \
+  '^int gv_sscanf_place(const char \*, const char \*, \.\.\.); static void initialPositions(graph_t \*g) {$' \
+  "initialPositions, which the reader of places is declared before"
+edit "${gv}/lib/fdpgen/fdpinit.c" \
+  '/%lf,%lf%c/s/(sscanf(/(gv_sscanf_place(/' \
+  '(gv_sscanf_place(p, "%lf,%lf%c", pvec, pvec + 1, &c)' \
+  "fdp's reading of a node's place"
+edit "${gv}/lib/fdpgen/layout.c" \
+  's/^static void chkPos(graph_t \*g, node_t \*n, layout_info \*infop, boxf \*bbp) {$/int gv_sscanf_place(const char *, const char *, ...); &/' \
+  '^int gv_sscanf_place(const char \*, const char \*, \.\.\.); static void chkPos(graph_t \*g, node_t \*n, layout_info \*infop, boxf \*bbp) {$' \
+  "chkPos, which the reader of places is declared before"
+edit "${gv}/lib/fdpgen/layout.c" \
+  '/%lf,%lf,%lf,%lf%c/s/(sscanf(/(gv_sscanf_place(/' \
+  '(gv_sscanf_place(p, "%lf,%lf,%lf,%lf%c"' \
+  "fdp's reading of a cluster's box"
+
+# dot makes a node for every rank an edge crosses, and its work grows with
+# the square of them: an edge of minlen 5000 beside a labelled one takes six
+# seconds, one of 20000 more than thirty, one of 65536 does not end. An
+# edge is at most a thousand ranks long.
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/^    ED_minlen(e) = late_int(e, E_minlen, 1, 0);$/& if (ED_minlen(e) > 1000) ED_minlen(e) = 1000;/' \
+  '^    ED_minlen(e) = late_int(e, E_minlen, 1, 0); if (ED_minlen(e) > 1000) ED_minlen(e) = 1000;$' dot_init_edge
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count
@@ -1260,6 +1367,10 @@ shared=(
   --target=wasm32-wasip1 -funsigned-char -fno-strict-aliasing
   -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_MMAN -D_WASI_EMULATED_PROCESS_CLOCKS
 )
+# strtod, atof and sscanf are compiled as the three functions of numbers.c,
+# which take a value no drawing has (infinite, not a number, past a million,
+# or nearer 0 than 1e-100) for text that is no number. Graphviz
+# reads numbers in some sixty places and computes with what it gets.
 # -fno-strict-float-cast-overflow: Graphviz turns coordinates into ints in
 # many places (pack's grid, a polygon's sides, dot's and fdp's positions,
 # ortho's maze), and a size or a position a graph sets can put any of them
@@ -1268,6 +1379,7 @@ shared=(
 # not a number.
 cflags=(
   -g0 -Os -fno-strict-float-cast-overflow "${shared[@]}"
+  -Dstrtod=gv_strtod -Datof=gv_atof -Dsscanf=gv_sscanf
   "--sysroot=${sdk}/share/wasi-sysroot"
   "-ffile-prefix-map=${gv}=graphviz" "-ffile-prefix-map=${expat}=expat"
   -Wextra -Wno-format-security -Wno-bitwise-instead-of-logical
@@ -1299,6 +1411,7 @@ for dir in "${libs[@]}"; do
   done
 done
 spawn "${sdk}/bin/clang" "${cflags[@]}" -c "${gv}/lib/sfio/Sfio_f/_sfslen.c" -o "${work}/lib-sfio-f-_sfslen.o"
+spawn "${sdk}/bin/clang" "${cflags[@]}" -Ustrtod -Uatof -Usscanf -c "${here}/numbers.c" -o "${work}/packcloser-numbers.o"
 for name in "${neatogen[@]}"; do
   spawn "${sdk}/bin/clang" "${cflags[@]}" -c "${gv}/lib/neatogen/${name}.c" -o "${work}/lib-neatogen-${name}.o"
 done
