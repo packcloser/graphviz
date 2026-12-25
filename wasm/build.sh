@@ -1157,6 +1157,22 @@ edit "${gv}/lib/dotgen/dotinit.c" \
   '^    { Agraph_t \*const fill = (GD_flags(g) & NEW_RANK) ? agsubg(g, "_new_rank", 0) : NULL; if (fill) { .*if (aggetrec(v, "dot_fill", 0)) agdelnode(g, v); } if (aggetrec(fill, "dot_fill", 0)) agclose(fill); } } dot_cleanup_graph(g);$' \
   "dot_cleanup's last step"
 
+# dot reads nslimit and nslimit1 with atof (lib/dotgen/position.c and
+# rank.c) and gives network simplex that many times the count of nodes as
+# its iterations. A number past a million is no number here (numbers.c), and
+# atof's no number is 0: `digraph { nslimit=10000000; a -> b; a -> c; b -> d;
+# c -> d; d -> a; }` got no iteration at all and another drawing than the
+# one it has with no limit. The three read the limit with numbers.c's
+# gv_limit, for which a number past a million is a million.
+edit "${gv}/lib/dotgen/position.c" \
+  's/^    maxiter = scale_clamp(agnnodes(g), atof(s));$/    { extern double gv_limit(const char *); maxiter = scale_clamp(agnnodes(g), gv_limit(s)); }/' \
+  '^    { extern double gv_limit(const char \*); maxiter = scale_clamp(agnnodes(g), gv_limit(s)); }$' \
+  "nsiter2's reading of nslimit"
+edit "${gv}/lib/dotgen/rank.c" \
+  's/^    maxiter = scale_clamp(agnnodes(g), atof(s));$/    { extern double gv_limit(const char *); maxiter = scale_clamp(agnnodes(g), gv_limit(s)); }/' \
+  '^    { extern double gv_limit(const char \*); maxiter = scale_clamp(agnnodes(g), gv_limit(s)); }$' \
+  "the two readings of nslimit1" 2
+
 # dot makes a node for every rank an edge crosses, and its work grows with
 # the square of them: an edge of minlen 5000 beside a labelled one takes six
 # seconds, one of 20000 more than thirty, one of 65536 does not end. An

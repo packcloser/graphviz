@@ -367,6 +367,42 @@ static int a_rank_with_no_node(GVC_t *gvc) {
   return 0;
 }
 
+/* nslimit and nslimit1 past a million: dot read each as no number, which is
+ * 0 to atof, and gave network simplex no iteration. The graph is laid out
+ * as it is with no limit. */
+static int a_limit_past_a_million_is_a_limit(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { a -> b; a -> c; b -> d; c -> d; d -> a; }",
+      "digraph { nslimit=10000000; a -> b; a -> c; b -> d; c -> d; d -> a; }",
+      "digraph { nslimit1=10000000; a -> b; a -> c; b -> d; c -> d; d -> a; }",
+  };
+  pointf first = {0};
+  for (size_t at = 0; at < sizeof(graphs) / sizeof(graphs[0]); at++) {
+    Agraph_t *graph = agmemread(graphs[at]);
+    if (graph == NULL) {
+      fputs("a limit past a million: no graph read\n", stderr);
+      return 1;
+    }
+    if (gvLayout(gvc, graph, "dot") != 0) {
+      fputs("a limit past a million: no layout\n", stderr);
+      return 1;
+    }
+    const pointf a = ND_coord(agnode(graph, "a", 0));
+    if (at == 0) {
+      first = a;
+    } else if (a.x != first.x || a.y != first.y) {
+      fprintf(stderr,
+              "a limit past a million: a is at %g,%g in %s, and at %g,%g with no"
+              " limit\n",
+              a.x, a.y, graphs[at], first.x, first.y);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
 /* Graphviz read "inf", "nan", 1e300 and 1e-300 as the numbers they are, and
  * an integer of any size, and computed with them: an assertion that a result
  * was a number stopped the library, or an allocation of that size failed and
@@ -3279,6 +3315,7 @@ int main(void) {
       a_node_below_its_cluster(gvc) != 0 ||
       a_cluster_emptied_by_another(gvc) != 0 ||
       a_number_that_is_none(gvc) != 0 ||
+      a_limit_past_a_million_is_a_limit(gvc) != 0 ||
       an_edge_longer_than_any(gvc) != 0 ||
       a_margin_that_is_none(gvc) != 0 ||
       a_label_beside_a_node_past_an_int(gvc) != 0 ||
