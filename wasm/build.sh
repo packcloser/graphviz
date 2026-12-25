@@ -1823,6 +1823,42 @@ edit "${gv}/lib/neatogen/neatoinit.c" \
   '/^static void freeEdgeInfo/,/^}/s/^	    free_label(ED_\([a-z_]*\)(e));$/	    if (ED_\1(e)) ED_\1(e)->set = false;/' \
   '^	    if (ED_[a-z_]*(e)) ED_[a-z_]*(e)->set = false;$' "freeEdgeInfo's labels" 4
 
+# neato's mode=hier places a node where its springs pull it, a sum over the
+# strength of its springs (lib/neatogen/quad_prog_solve.c). An edge's len is
+# read there as a whole number, and one below 1 is 0: no distance, a spring
+# of no strength, and for a node with no other spring 0 over 0. No place
+# compares with that, the block of nodes to move came out empty, and its
+# last node was asked for: an assertion (upstream reads before the block
+# and stops too). A node with no spring stays where it is.
+edit "${gv}/lib/neatogen/quad_prog_solve.c" \
+  's|^		    new_place_i / (-lap_node\[node\]) - gap\[node\];$|		    (lap_node[node] != 0 ? new_place_i / (-lap_node[node]) : cur_place) - gap[node];|' \
+  '^		    (lap_node\[node\] != 0 ? new_place_i / (-lap_node\[node\]) : cur_place) - gap\[node\];$' "the place a node's springs want"
+
+# With a positive levelsgap the distances are first scaled by the mean of
+# where the nodes start over how far apart they should be
+# (lib/neatogen/constrained_majorization.c): over 0 for that same len below
+# 1, so the scale is no number, every distance with it, and the same
+# assertion follows. A distance of 0 is left out of the mean, and a scale
+# that is no number, or 0, scales nothing.
+edit "${gv}/lib/neatogen/constrained_majorization.c" \
+  's|^		sum2 += distance_kD(d_coords, dim, i, j) / Dij\[count\];$|		if (Dij[count] != 0) sum2 += distance_kD(d_coords, dim, i, j) / Dij[count];|' \
+  '^		if (Dij\[count\] != 0) sum2 += distance_kD(d_coords, dim, i, j) / Dij\[count\];$' "the mean a levelsgap scales by"
+edit "${gv}/lib/neatogen/constrained_majorization.c" \
+  's|^	const float scale_ratio = (float)(sum2 / sum1);$|	float scale_ratio = (float)(sum2 / sum1); if (!(scale_ratio > 0 \&\& scale_ratio < FLT_MAX)) scale_ratio = 1;|' \
+  '^	float scale_ratio = (float)(sum2 / sum1); if (!(scale_ratio > 0 && scale_ratio < FLT_MAX)) scale_ratio = 1;$' "the scale of a levelsgap"
+
+# The same distances of 0 can leave the places mode=hier starts from, the
+# ones a first plain run gives when dim is above 2, as no numbers: such a
+# place starts at 0. And a wanted place that is no number, whatever made
+# it, counts as the place the node has, so the block of nodes to move is
+# never short of a node.
+edit "${gv}/lib/neatogen/constrained_majorization.c" \
+  's|^    if (levels_gap > 0) {$|    for (int i = 0; i < dim; i++) for (int j = 0; j < n; j++) if (!isfinite(d_coords[i][j])) d_coords[i][j] = 0; if (levels_gap > 0) {|' \
+  '^    for (int i = 0; i < dim; i++) for (int j = 0; j < n; j++) if (!isfinite(d_coords\[i\]\[j\])) d_coords\[i\]\[j\] = 0; if (levels_gap > 0) {$' "the places mode=hier starts from"
+edit "${gv}/lib/neatogen/quad_prog_solve.c" \
+  's|^		    if (desired_place\[node\] == cur_place) {$|		    if (!(desired_place[node] < cur_place) \&\& !(desired_place[node] > cur_place)) {|' \
+  '^		    if (!(desired_place\[node\] < cur_place) && !(desired_place\[node\] > cur_place)) {$' "the nodes that stay in a block"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

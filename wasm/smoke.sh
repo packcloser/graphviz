@@ -119,6 +119,7 @@
 # to lay out under neato's overlap=portho nodes kept a million points apart,
 # with start=self a graph with fewer nodes than dimensions,
 # and under neato -n2 a graph whose ratio moves its labelled edges,
+# with mode=hier an edge whose len is below 1,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -247,4 +248,5 @@ echo "fdp: a layout ends when splines=compound finds no path for an edge"
 echo "neato: overlap=portho lays out a graph whose sep is a million points"
 echo "neato: start=self lays out a graph with fewer nodes than dimensions"
 echo "neato: -n2 keeps the labels of the edges a ratio moves"
+echo "neato: mode=hier lays out a graph with an edge whose len is below 1"
 echo "the dot engine: 5 nodes laid out"

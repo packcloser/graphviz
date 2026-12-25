@@ -4359,6 +4359,25 @@ static int nop_keeps_labels_it_moves(GVC_t *gvc) {
   return bad;
 }
 
+/* mode=hier with an edge whose len is below 1: 0 over 0 for where its ends
+ * should go, an empty block, and a stop asking for its last node. */
+static int hier_with_a_short_edge(GVC_t *gvc) {
+  return drawn_at_numbers(gvc, "neato",
+                          "graph { mode=hier; a -- b [len=0.5]; c; }", 0,
+                          "mode=hier with a short edge") != 0 ||
+         drawn_at_numbers(gvc, "neato",
+                          "digraph { mode=hier; levelsgap=0.5;"
+                          " a -> b [len=0.5]; }",
+                          0, "mode=hier with a short edge and a levelsgap") != 0 ||
+         drawn_at_numbers(gvc, "neato",
+                          "digraph { mode=hier; levelsgap=0.5; dim=3; n0; n1;"
+                          " n5 -> n3; n6 -> n5; n5 -> n2 [len=2];"
+                          " n3 -> n2 [len=0.000000001]; n6 -> n4 [len=10];"
+                          " n1 -> n4 [len=0.999, weight=0]; n4 -> n3;"
+                          " n4 -> n2 [len=0.5]; n1 -> n3 [len=0.000000001]; }",
+                          0, "mode=hier with short edges and three dimensions");
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4456,7 +4475,8 @@ int main(void) {
       a_path_that_was_not_found(gvc) != 0 ||
       a_sep_past_a_least_length(gvc) != 0 ||
       more_dimensions_than_nodes(gvc) != 0 ||
-      nop_keeps_labels_it_moves(gvc) != 0) {
+      nop_keeps_labels_it_moves(gvc) != 0 ||
+      hier_with_a_short_edge(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
