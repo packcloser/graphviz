@@ -2137,6 +2137,38 @@ edit "${gv}/lib/neatogen/adjust.c" \
   's/^    int nret = normalize (G);$/    for (node_t *packcloser_n = agfstnode(G); packcloser_n; packcloser_n = agnxtnode(G, packcloser_n)) { if (!isfinite(ND_pos(packcloser_n)[0]) || !isfinite(ND_pos(packcloser_n)[1])) { extern int packcloser_layout_failed; if (!packcloser_layout_failed) agerrorf("a node or an edge has a place that is no number\\n"); packcloser_layout_failed = 1; return 0; } }&/' \
   '^    for (node_t \*packcloser_n = agfstnode(G); .* packcloser_layout_failed = 1; return 0; } }    int nret = normalize (G);$' "removeOverlapWith's start"
 
+# The orthogonal router builds its maze of one cell for each rectangle its
+# partition makes (mkMaze and mkMazeGraph, lib/ortho/maze.c), and a staircase
+# of N boxes makes 2N*N + 5N + 1: 8 million for 2,000 boxes. The cells fit;
+# the search graph over them has 16 million nodes, and the array of its edges
+# alone takes 1.15 GB. A 64-bit build has the room and draws the graph; a
+# 32-bit instance has not, and gv_calloc exits it. The cells are
+# asked of calloc, and the arrays of the search graph are tried with malloc
+# before they are made, at the sizes they are made at (through volatile
+# pointers: the compiler otherwise takes a malloc that is only freed for one
+# that succeeds). The partition (lib/ortho/partition.c) stops listing
+# rectangles at a count no maze is made for, before the list itself takes the
+# memory: 5,000 boxes make 50 million. Where one cannot be had no maze is
+# made, and the edges are drawn as they are for any graph with no maze: as
+# straight lines under neato, and under dot the layout fails with its error.
+# What can be had depends on what the instance allocated before: a graph
+# near the limit can be routed in a fresh instance and not in a used one.
+edit "${gv}/lib/ortho/maze.c" \
+  's/^  mp->cells = gv_calloc(LIST_SIZE(&rects), sizeof(cell));$/  mp->cells = LIST_SIZE(\&rects) < SIZE_MAX \/ (4 * (sizeof(snode) + sizeof(snodeitem))) ? calloc(LIST_SIZE(\&rects), sizeof(cell)) : NULL; if (!mp->cells) { LIST_FREE(\&rects); freeMaze(mp); return NULL; }/' \
+  '^  mp->cells = LIST_SIZE(&rects) < SIZE_MAX / (4 \* (sizeof(snode) + sizeof(snodeitem))) ? calloc(LIST_SIZE(&rects), sizeof(cell)) : NULL; if (!mp->cells) { LIST_FREE(&rects); freeMaze(mp); return NULL; }$' "mkMaze's cells"
+edit "${gv}/lib/ortho/maze.c" \
+  's/^  mp->sg = mkMazeGraph(mp, BB);$/  { void *volatile packcloser_t[3] = {0}; const bool packcloser_fits = (packcloser_t[0] = malloc((4 * mp->ncells + 2) * sizeof(snode))) \&\& (packcloser_t[1] = malloc(4 * mp->ncells * sizeof(snodeitem))) \&\& (packcloser_t[2] = malloc(4 * mp->ncells * sizeof(snode *))); for (int i = 0; i < 3; i++) free(packcloser_t[i]); if (!packcloser_fits) { freeMaze(mp); return NULL; } }&/' \
+  '^  { void \*volatile packcloser_t\[3\] = {0}; .* if (!packcloser_fits) { freeMaze(mp); return NULL; } }  mp->sg = mkMazeGraph(mp, BB);$' "mkMaze's search graph"
+edit "${gv}/lib/ortho/maze.c" \
+  's/^  initSEdges(g, maxdeg);$/  { void *volatile packcloser_a = NULL, *volatile packcloser_e = NULL; const bool packcloser_fits = g->nnodes < SIZE_MAX \/ (4 * sizeof(sedge)) \&\& maxdeg < SIZE_MAX \/ (8 * sizeof(sedge)) \&\& (packcloser_a = malloc((6 * g->nnodes + 2 * maxdeg) * sizeof(int))) \&\& (packcloser_e = malloc((3 * g->nnodes + maxdeg) * sizeof(sedge))); free(packcloser_a); free(packcloser_e); if (!packcloser_fits) { dtclose(vdict); dtclose(hdict); free(ditems); return g; } }&/' \
+  '^  { void \*volatile packcloser_a = NULL, \*volatile packcloser_e = NULL; .* if (!packcloser_fits) { dtclose(vdict); dtclose(hdict); free(ditems); return g; } }  initSEdges(g, maxdeg);$' "mkMazeGraph's edges"
+edit "${gv}/lib/ortho/maze.c" \
+  's/^  if (!chkSgraph(mp->sg) || /  if (!mp->sg->edges || !chkSgraph(mp->sg) || /' \
+  '^  if (!mp->sg->edges || !chkSgraph(mp->sg) || ' "mkMaze's test of its graph"
+edit "${gv}/lib/ortho/partition.c" \
+  's/^        LIST_APPEND(&rs, newbox);$/        { if (LIST_SIZE(\&rs) >= SIZE_MAX \/ 256) { LIST_FREE(\&rs); i = LIST_SIZE(\&vert_decomp) - 1; break; } LIST_APPEND(\&rs, newbox); }/' \
+  '^        { if (LIST_SIZE(&rs) >= SIZE_MAX / 256) { LIST_FREE(&rs); i = LIST_SIZE(&vert_decomp) - 1; break; } LIST_APPEND(&rs, newbox); }$' "partition's rectangles"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

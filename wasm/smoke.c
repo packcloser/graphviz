@@ -4901,6 +4901,49 @@ static int a_place_that_is_no_number_is_not_adjusted(GVC_t *gvc) {
                           "after a place that is no number, adjusted");
 }
 
+/* ortho over a staircase of boxes: 2,000 make a search graph whose edges
+ * no 32-bit instance holds, 2,200 one whose nodes it does not hold, and
+ * 5,000 more rectangles than a maze is made for. Each allocation exited the
+ * instance. No maze is made, the layout comes back, and the next graph gets
+ * its maze. */
+static int ortho_makes_no_maze_past_memory(GVC_t *gvc) {
+  static const int boxes[] = {2000, 2200, 5000};
+  for (size_t k = 0; k < sizeof(boxes) / sizeof(boxes[0]); k++) {
+    char *text = malloc(64 * (size_t)boxes[k] + 256);
+    if (text == NULL) {
+      fputs("ortho past memory: no room for the graph's text\n", stderr);
+      return 1;
+    }
+    size_t at = (size_t)sprintf(
+        text,
+        "graph { splines=ortho; node [shape=box, width=1.139, height=0.5];");
+    for (int i = 0; i < boxes[k]; i++) {
+      at += (size_t)sprintf(text + at, " n%d [pos=\"%d,%d\"];", i, 40 * i,
+                            -60 * i);
+    }
+    sprintf(text + at, " n0 -- n1; }");
+    Agraph_t *graph = agmemread(text);
+    free(text);
+    if (graph == NULL) {
+      fputs("ortho past memory: no graph read\n", stderr);
+      return 1;
+    }
+    const agerrlevel_t said = agseterr(AGMAX);
+    const int rc = gvLayout(gvc, graph, "nop");
+    agreseterrors();
+    agseterr(said);
+    if (rc != 0) {
+      fprintf(stderr, "ortho past memory: no layout of %d boxes\n", boxes[k]);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return drawn_at_numbers(gvc, "neato",
+                          "graph { splines=ortho; a -- b; b -- c; }", 2,
+                          "after ortho past memory");
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5019,7 +5062,8 @@ int main(void) {
       kk_with_pack_frees_its_tables(gvc) != 0 ||
       sgd_with_every_node_pinned(gvc) != 0 ||
       tables_freed_after_a_packed_layout(gvc) != 0 ||
-      a_place_that_is_no_number_is_not_adjusted(gvc) != 0) {
+      a_place_that_is_no_number_is_not_adjusted(gvc) != 0 ||
+      ortho_makes_no_maze_past_memory(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
