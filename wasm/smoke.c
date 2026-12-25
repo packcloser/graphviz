@@ -4631,6 +4631,26 @@ static int ortho_over_a_tall_column(GVC_t *gvc) {
   return bad;
 }
 
+/* fdp, splines=compound, nodes that touch and three edges between two of
+ * them: the fall back to straight edges walked a chain closed on itself. */
+static int compound_falls_back_with_three_edges(GVC_t *gvc) {
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int bad = drawn_at_numbers(
+      gvc, "fdp",
+      "graph { splines=compound;"
+      " n4 [shape=ellipse, width=20, height=8, pos=\"-0.747,0.262!\"];"
+      " n3 [shape=polygon, width=0.5, height=0.4, pos=\"-0.622,-0.966\"];"
+      " n1 [shape=ellipse, width=8, height=8, pos=\"-0.131,0.259!\"];"
+      " n5 [shape=circle, width=20, height=3, pos=\"-0.299,-0.911!\"];"
+      " n2 [shape=polygon, width=0.5, height=0.4, pos=\"1.401,1.514!\"];"
+      " n0 [shape=ellipse, width=20, height=20, pos=\"-1.524,-1.176!\"];"
+      " n4 -- n3; n4 -- n1; n3 -- n5; n1 -- n2;"
+      " n4 -- n0; n4 -- n0; n4 -- n0; }",
+      0, "compound falls back with three edges");
+  agseterr(said);
+  return bad;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4740,7 +4760,8 @@ int main(void) {
       ortho_over_cells_with_no_height(gvc) != 0 ||
       a_ratio_on_no_node(gvc) != 0 ||
       an_array_of_too_many_columns(gvc) != 0 ||
-      ortho_over_a_tall_column(gvc) != 0) {
+      ortho_over_a_tall_column(gvc) != 0 ||
+      compound_falls_back_with_three_edges(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

@@ -2020,6 +2020,17 @@ edit "${gv}/lib/ortho/partition.c" \
   's/traverse_polygon(vert, visited, decomp, seg, tr, /packcloser_push(/' \
   '^ *packcloser_push(m[a-z]*, t->[du][01], trnum,' "traverse_polygon's calls to itself" 76
 
+# fdp with splines=compound finds the edges that join the same two nodes
+# (splineEdges, lib/neatogen/neatosplines.c) and chains them from a leader;
+# when compound routing falls back, the same search runs again for straight
+# edges, and the leader still holds the end of the first chain: the second
+# chain closes on itself, and makeStraightEdge, which walks it to count,
+# does not end (upstream hangs the same). A leader starts each search with
+# no chain.
+edit "${gv}/lib/neatogen/neatosplines.c" \
+  's/^    ED_count(newp->e) = 1;$/& ED_to_virt(newp->e) = NULL;/' \
+  '^    ED_count(newp->e) = 1; ED_to_virt(newp->e) = NULL;$' "the leader of a set of equivalent edges"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
