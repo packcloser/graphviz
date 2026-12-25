@@ -2089,6 +2089,18 @@ edit "${gv}/lib/neatogen/stuff.c" \
   's/^    double \*mem = gv_calloc(m \* n, sizeof(double));$/& rv[0] = mem;/' \
   '^    double \*mem = gv_calloc(m \* n, sizeof(double)); rv\[0\] = mem;$' "new_array's block"
 
+# neato with mode=KK or mode=sgd keeps its node list and, for KK, four
+# tables on the graph it lays out. With packing on (pack or packmode given,
+# and for every mode but KK with neither) and one component or no node, that
+# graph is the root itself (neato_layout, lib/neatogen/neatoinit.c), but the
+# clean-up there frees the tables of the component subgraphs only, and
+# neato_cleanup_graph frees the root's only when packing is off: 14 blocks
+# for two nodes stay behind each layout (upstream leaks the same). The
+# root's are freed with the components' when the root was the one laid out.
+edit "${gv}/lib/neatogen/neatoinit.c" \
+  's|^	    /\* cleanup and remove component subgraphs \*/$|& if (n_cc <= 1) { free_scan_graph(g); GD_neato_nlist(g) = NULL; GD_dist(g) = NULL; GD_spring(g) = NULL; GD_sum_t(g) = NULL; }|' \
+  '^	    /\* cleanup and remove component subgraphs \*/ if (n_cc <= 1) { free_scan_graph(g); GD_neato_nlist(g) = NULL; GD_dist(g) = NULL; GD_spring(g) = NULL; GD_sum_t(g) = NULL; }$' "neato_layout's clean-up"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

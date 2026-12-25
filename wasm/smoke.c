@@ -4769,6 +4769,37 @@ static int kk_with_no_node(GVC_t *gvc) {
   return 0;
 }
 
+/* neato, mode=KK or sgd, pack set, one component: the tables of the root
+ * graph were freed by nobody. */
+static int kk_with_pack_frees_its_tables(GVC_t *gvc) {
+  static const char *const texts[] = {
+      "graph { mode=KK; pack=10; a -- b; }", "graph { mode=KK; pack=10; }",
+      "graph { mode=sgd; pack=10; a -- b; b -- c; }",
+      "graph { mode=KK; pack=10; a [pos=\"0,0!\"]; b -- c;"
+      " d [pos=\"1,1!\"]; }"};
+  for (size_t t = 0; t < sizeof(texts) / sizeof(texts[0]); t++) {
+    long at = 0;
+    for (int turn = 0; turn < 4; turn++) {
+      if (turn == 1) {
+        at = blocks_live;
+      }
+      Agraph_t *graph = agmemread(texts[t]);
+      if (graph == NULL || gvLayout(gvc, graph, "neato") != 0) {
+        fputs("kk with pack: no layout\n", stderr);
+        return 1;
+      }
+      gvFreeLayout(gvc, graph);
+      agclose(graph);
+    }
+    if (blocks_live != at) {
+      fprintf(stderr, "kk with pack: %ld blocks left by three layouts of %s\n",
+              blocks_live - at, texts[t]);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4883,7 +4914,8 @@ int main(void) {
       kk_models_file_lengths_by_node(gvc) != 0 ||
       fdp_with_no_places_from_packing(gvc) != 0 ||
       osage_with_no_places_from_packing(gvc) != 0 ||
-      kk_with_no_node(gvc) != 0) {
+      kk_with_no_node(gvc) != 0 ||
+      kk_with_pack_frees_its_tables(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
