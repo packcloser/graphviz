@@ -3411,6 +3411,15 @@ static int every_node_at_a_number(GVC_t *gvc) {
        "digraph { overlap=false; n0; n2 [shape=plaintext]; n3"
        " [shape=polygon, skew=\"-1,-1\"]; n1 -> n1 [xlabel=\"X\"]; n0"
        " -> n2; n3 -> n2; }"},
+      {"neato",
+       "digraph { overlap=scale; a [pos=\"0,0!\"]; b [pos=\"0,0!\"]; a"
+       " -> b [label=\"L\"]; }"},
+      {"neato",
+       "digraph { overlap=scalexy; a [pos=\"0,0!\"]; b [pos=\"0,0!\"];"
+       " c [pos=\"0,0!\"]; a -> b [label=\"L\"]; b -> c; }"},
+      {"twopi",
+       "digraph { overlap=scale; n4 -> n3 [weight=\"0\"]; n2 -> n1"
+       " [headlabel=\"H\"]; }"},
       /* more graphs that left a node nowhere */
   };
   /* What the engines say of these graphs is not what is looked at. */

@@ -1377,6 +1377,17 @@ edit "${gv}/lib/neatogen/adjust.c" \
   's/^    ip->site.coord.x = cx \/ totalArea;$/    if (!(totalArea > 0)) return; ip->site.coord.x = cx \/ totalArea;/' \
   '^    if (!(totalArea > 0)) return; ip->site.coord.x = cx / totalArea;$' newpos
 
+# overlap=scale and overlap=scalexy (lib/neatogen/constraint.c) look for the
+# least scale that takes every two overlapping nodes apart. Two nodes at one
+# place are apart at no scale: mkOverlapSet writes that pair down as needing
+# an infinite one in x and in y, scale multiplies every place by it and
+# scalexy asserts that it found a finite one. Pinned nodes get there, and so
+# does twopi, which leaves at the origin the nodes of a component that
+# weight=0 cut off. Such a pair is left out, and the rest is scaled.
+edit "${gv}/lib/neatogen/constraint.c" \
+  '/^static pointf \*mkOverlapSet/,/^}/s/^	    if (OVERLAP(p->bb, q->bb)) {$/	    if (OVERLAP(p->bb, q->bb) \&\& (p->pos.x != q->pos.x || p->pos.y != q->pos.y)) {/' \
+  '^	    if (OVERLAP(p->bb, q->bb) && (p->pos.x != q->pos.x || p->pos.y != q->pos.y)) {$' mkOverlapSet
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count
