@@ -4320,6 +4320,14 @@ static int a_path_that_was_not_found(GVC_t *gvc) {
   return 0;
 }
 
+/* overlap=portho with a sep past what an edge's least length holds stopped
+ * on an assertion. */
+static int a_sep_past_a_least_length(GVC_t *gvc) {
+  return drawn_at_numbers(
+      gvc, "neato", "digraph { overlap=portho; sep=\"+1000000\"; a -> b; }", 1,
+      "a sep past a least length");
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4414,7 +4422,8 @@ int main(void) {
       twopi_root_that_is_no_node(gvc) != 0 ||
       no_node_leaves_no_block(gvc) != 0 ||
       a_root_is_not_its_subgraph(gvc) != 0 ||
-      a_path_that_was_not_found(gvc) != 0) {
+      a_path_that_was_not_found(gvc) != 0 ||
+      a_sep_past_a_least_length(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

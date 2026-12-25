@@ -1797,6 +1797,14 @@ edit "${gv}/lib/pathplan/cvt.c" \
   's/^    dad = makePath(p0, poly0, ptvis0, p1, poly1, ptvis1, config);$/& { int steps = 0; for (i = dad[config->N]; i != config->N + 1; i = dad[i]) if (i < 0 || i > config->N + 1 || ++steps > config->N + 2) { dad[config->N] = config->N + 1; break; } }/' \
   '^    dad = makePath(p0, poly0, ptvis0, p1, poly1, ptvis1, config); { int steps = 0; for (i = dad\[config->N\]; i != config->N + 1; i = dad\[i\]) if (i < 0 || i > config->N + 1 || ++steps > config->N + 2) { dad\[config->N\] = config->N + 1; break; } }$' Pobspath
 
+# overlap=ortho and its kin (lib/neatogen/constraint.c) keep two nodes
+# apart by an edge whose least length is the distance wanted, which is an
+# unsigned short there, and assert it fits: a sep of a million points does
+# not. The distance is the largest that fits.
+edit "${gv}/lib/neatogen/constraint.c" \
+  's/^		assert (delta <= 0xFFFF);$/		if (!(delta <= 0xFFFF)) delta = 0xFFFF;/' \
+  '^		if (!(delta <= 0xFFFF)) delta = 0xFFFF;$' mkNConstraintG
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
