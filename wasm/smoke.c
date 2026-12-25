@@ -4039,6 +4039,37 @@ static int an_arrowhead_too_small_to_draw(GVC_t *gvc) {
   return 0;
 }
 
+/* neato left nodes at places that are no numbers for places and a length
+ * near the largest it takes, and the label placer stopped on them. The
+ * layout fails with an error, and the next one is laid out. */
+static int a_place_that_is_no_number_is_no_layout(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "graph { n1 [pos=\"7e5,-3e5!\"]; n1 -- n5 [label=\"L\"];"
+      " n1 -- n4 [len=1000000, label=\"L\"]; n0 -- n1; }");
+  if (graph == NULL) {
+    fputs("a place that is no number: no graph read\n", stderr);
+    return 1;
+  }
+  const agerrlevel_t said = agseterr(AGMAX);
+  agreseterrors();
+  const int refused = gvLayout(gvc, graph, "neato") != 0;
+  const int errors = agreseterrors();
+  char *data = NULL;
+  size_t length = 0;
+  const int written = gvRenderData(gvc, graph, "plain", &data, &length) == 0;
+  agreseterrors();
+  agseterr(said);
+  if (!refused || errors == 0 || written) {
+    fputs("a place that is no number: laid out, no error, or written\n",
+          stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return drawn_at_numbers(gvc, "neato", "graph { a -- b [label=\"L\"]; }", 1,
+                          "after a place that is no number");
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4125,7 +4156,8 @@ int main(void) {
       sgd_two_nodes_at_one_place(gvc) != 0 ||
       fdp_compound_with_nothing_in_the_way(gvc) != 0 ||
       a_vee_of_no_size(gvc) != 0 ||
-      an_arrowhead_too_small_to_draw(gvc) != 0) {
+      an_arrowhead_too_small_to_draw(gvc) != 0 ||
+      a_place_that_is_no_number_is_no_layout(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

@@ -1682,6 +1682,21 @@ edit "${gv}/lib/common/emit.c" \
   's/^    arrowsize = late_double(e, E_arrowsz, 1\.0, 0\.0);$/    arrowsize = late_double(e, E_arrowsz, 1.0, 0.0) < 1e-4 ? 0 : late_double(e, E_arrowsz, 1.0, 0.0);/' \
   '^    arrowsize = late_double(e, E_arrowsz, 1\.0, 0\.0) < 1e-4 ? 0 : late_double(e, E_arrowsz, 1\.0, 0\.0);$' "emit_edge_graphics' arrowsize"
 
+# neato's layout can leave a node at a place that is no number: for places
+# and a length near the largest it takes, the solver's numbers pass what a
+# double holds. Upstream writes "nan" for such a node and its edges, and
+# with a label there the label placer (lib/label) stops on an assertion or
+# in code it says is never reached. gv_postprocess (lib/common/postproc.c)
+# looks at every node's place and every point of every edge before it places
+# labels: with one that is no number it says so, places none, and the layout
+# has failed, as a layout dot gave up has.
+edit "${gv}/lib/common/postproc.c" \
+  's/^void gv_postprocess(Agraph_t \*g, int allowTranslation) {$/static bool packcloser_places(Agraph_t *g) { for (node_t *n = agfstnode(g); n; n = agnxtnode(g, n)) { if (!isfinite(ND_coord(n).x) || !isfinite(ND_coord(n).y)) return false; for (edge_t *e = agfstout(g, n); e; e = agnxtout(g, e)) { if (!ED_spl(e)) continue; for (size_t i = 0; i < ED_spl(e)->size; i++) for (size_t j = 0; j < ED_spl(e)->list[i].size; j++) if (!isfinite(ED_spl(e)->list[i].list[j].x) || !isfinite(ED_spl(e)->list[i].list[j].y)) return false; } } return true; } &/' \
+  '^static bool packcloser_places(Agraph_t \*g) { .* return true; } void gv_postprocess(Agraph_t \*g, int allowTranslation) {$' gv_postprocess
+edit "${gv}/lib/common/postproc.c" \
+  's/^  addXLabels(g);$/  if (packcloser_places(g)) addXLabels(g); else { extern int packcloser_layout_failed; if (!packcloser_layout_failed) agerrorf("a node or an edge has a place that is no number\\n"); packcloser_layout_failed = 1; }/' \
+  '^  if (packcloser_places(g)) addXLabels(g); else { extern int packcloser_layout_failed; if (!packcloser_layout_failed) agerrorf("a node or an edge has a place that is no number\\n"); packcloser_layout_failed = 1; }$' "gv_postprocess' labels"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
