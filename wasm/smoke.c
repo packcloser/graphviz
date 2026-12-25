@@ -3404,6 +3404,13 @@ static int every_node_at_a_number(GVC_t *gvc) {
        "digraph { K=0; n2 -> n1 [headlabel=\"H\"]; }"},
       {"sfdp",
        "digraph { smoothing=graph_dist; n0 -> n0; }"},
+      {"sfdp",
+       "digraph { splines=spline; overlap=prism; n3; n1 -> n0; n0"
+       " -> n3; n2 -> n3 [label=\"L\"]; }"},
+      {"sfdp",
+       "digraph { overlap=false; n0; n2 [shape=plaintext]; n3"
+       " [shape=polygon, skew=\"-1,-1\"]; n1 -> n1 [xlabel=\"X\"]; n0"
+       " -> n2; n3 -> n2; }"},
       /* more graphs that left a node nowhere */
   };
   /* What the engines say of these graphs is not what is looked at. */

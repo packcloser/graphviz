@@ -1363,6 +1363,20 @@ edit "${gv}/lib/sfdpgen/post_process.c" \
   's/^    assert(nz > 0);$/    if (nz == 0) nz = 1;/' \
   '^    if (nz == 0) nz = 1;$' smoothing 2
 
+# The Voronoi adjustment (newpos, lib/neatogen/adjust.c) moves a node to the
+# centre of its cell: the sum of the cell's triangles' centres by their
+# areas, over the cell's area. A cell of fewer than three corners, or of
+# corners in a line, has no area, and the node is moved to 0 over 0. Nodes in
+# a line are enough, which sfdp gives for a small graph; this build has no
+# triangulation library, so overlap=prism and sfdp's default go this way
+# too. Such a node stays where it is.
+edit "${gv}/lib/neatogen/adjust.c" \
+  's/^    const Point anchor = ip->verts\[0\];$/    if (ip->n_verts < 3) return; const Point anchor = ip->verts[0];/' \
+  '^    if (ip->n_verts < 3) return; const Point anchor = ip->verts\[0\];$' newpos
+edit "${gv}/lib/neatogen/adjust.c" \
+  's/^    ip->site.coord.x = cx \/ totalArea;$/    if (!(totalArea > 0)) return; ip->site.coord.x = cx \/ totalArea;/' \
+  '^    if (!(totalArea > 0)) return; ip->site.coord.x = cx / totalArea;$' newpos
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count
