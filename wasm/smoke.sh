@@ -114,6 +114,7 @@
 # to read places in inches after a neato -n layout that failed,
 # to lay out under twopi one node with a root that names none,
 # to lay out under neato and fdp a graph with no node and leave no block,
+# to refuse to write a root of which only a subgraph was laid out,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -237,4 +238,5 @@ echo "the dot engine: parallel edges whose weights sum past an int are drawn"
 echo "neato: places are read in inches after a -n layout that failed"
 echo "twopi: a graph of one node whose root names no node is laid out"
 echo "neato and fdp: a graph with no node and splines=polyline leaves no block"
+echo "gvc: a root is not written for the layout of one of its subgraphs"
 echo "the dot engine: 5 nodes laid out"

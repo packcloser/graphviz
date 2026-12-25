@@ -1770,6 +1770,22 @@ edit "${gv}/lib/pathplan/visibility.c" \
   's/^    COORD \*p = gv_calloc((size_t)V \* (size_t)V, sizeof(COORD));$/    COORD *p = V ? gv_calloc((size_t)V * (size_t)V, sizeof(COORD)) : NULL;/' \
   '^    COORD \*p = V ? gv_calloc((size_t)V \* (size_t)V, sizeof(COORD)) : NULL;$' allocArray
 
+# gvLayoutJobs gives a subgraph's drawing to its root as well, so a root
+# whose subgraph was laid out passed for laid out (LAYOUT_DONE): a render of
+# the root then read, for the nodes and edges outside the subgraph, layout
+# records they do not have, and stopped on an assertion. A root is laid out
+# when gvLayoutJobs was given the root: it marks the graph it lays out,
+# gvFreeLayout takes the mark off, and LAYOUT_DONE asks a root for it.
+edit "${gv}/lib/gvc/gvc.h" \
+  's/ \&\& !aggetrec(g, "packcloser_gave_up", 0))$/ \&\& !aggetrec(g, "packcloser_gave_up", 0) \&\& (g != agroot(g) || aggetrec(g, "packcloser_laid_out", 0)))/' \
+  ' && !aggetrec(g, "packcloser_gave_up", 0) && (g != agroot(g) || aggetrec(g, "packcloser_laid_out", 0)))$' "LAYOUT_DONE's root"
+edit "${gvlayout}" \
+  's/^    GD_drawing(agroot(g)) = GD_drawing(g);$/& agbindrec(g, "packcloser_laid_out", sizeof(Agrec_t), false);/' \
+  '^    GD_drawing(agroot(g)) = GD_drawing(g); agbindrec(g, "packcloser_laid_out", sizeof(Agrec_t), false);$' "gvLayoutJobs' drawing"
+edit "${gvlayout}" \
+  's/^    (void)gvc; agdelrec(g, "packcloser_gave_up");$/& agdelrec(g, "packcloser_laid_out");/' \
+  '^    (void)gvc; agdelrec(g, "packcloser_gave_up"); agdelrec(g, "packcloser_laid_out");$' "gvFreeLayout's marks"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

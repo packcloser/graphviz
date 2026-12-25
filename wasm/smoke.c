@@ -4247,6 +4247,49 @@ static int no_node_leaves_no_block(GVC_t *gvc) {
   return 0;
 }
 
+/* A root rendered after one of its subgraphs was laid out read layout
+ * records its other nodes and edges do not have, and stopped. It is not laid
+ * out, and says so; the subgraph is written, and the root once laid out. */
+static int a_root_is_not_its_subgraph(GVC_t *gvc) {
+  Agraph_t *graph = agmemread("digraph { subgraph s { a -> b } b -> c }");
+  Agraph_t *sub = graph != NULL ? agsubg(graph, "s", 0) : NULL;
+  if (sub == NULL) {
+    fputs("a root is not its subgraph: no graph read\n", stderr);
+    return 1;
+  }
+  agreseterrors();
+  if (gvLayout(gvc, sub, "dot") != 0 || agreseterrors() != 0) {
+    fputs("a root is not its subgraph: no layout of the subgraph\n", stderr);
+    return 1;
+  }
+  char *data = NULL;
+  size_t length = 0;
+  const agerrlevel_t said = agseterr(AGMAX);
+  const int written = gvRenderData(gvc, graph, "plain", &data, &length) == 0;
+  agreseterrors();
+  agseterr(said);
+  if (written) {
+    fputs("a root is not its subgraph: the root was written\n", stderr);
+    return 1;
+  }
+  if (gvRenderData(gvc, sub, "plain", &data, &length) != 0 || length == 0) {
+    fputs("a root is not its subgraph: the subgraph was not written\n", stderr);
+    return 1;
+  }
+  gvFreeRenderData(data);
+  gvFreeLayout(gvc, sub);
+  if (gvLayout(gvc, graph, "dot") != 0 ||
+      gvRenderData(gvc, graph, "plain", &data, &length) != 0 || length == 0) {
+    fputs("a root is not its subgraph: the root laid out was not written\n",
+          stderr);
+    return 1;
+  }
+  gvFreeRenderData(data);
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4339,7 +4382,8 @@ int main(void) {
       parallel_weights_past_an_int(gvc) != 0 ||
       a_failed_nop_leaves_inches(gvc) != 0 ||
       twopi_root_that_is_no_node(gvc) != 0 ||
-      no_node_leaves_no_block(gvc) != 0) {
+      no_node_leaves_no_block(gvc) != 0 ||
+      a_root_is_not_its_subgraph(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
