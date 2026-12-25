@@ -4723,6 +4723,37 @@ static int fdp_with_no_places_from_packing(GVC_t *gvc) {
   return 0;
 }
 
+/* osage, packmode=aspect: no places come back from the packing, and one
+ * was read for each node through a null pointer. As for fdp above, the
+ * check writes at address 0 first. */
+static int osage_with_no_places_from_packing(GVC_t *gvc) {
+  Agraph_t *graph =
+      agmemread("graph { packmode=\"aspect\"; a -- b; c -- d; e; }");
+  volatile unsigned long zero = 0;
+  double *const low = (double *)zero;
+  for (int i = 0; i < 12; i++) {
+    low[i] = 1000.0 * (i + 1);
+  }
+  const int rc = graph == NULL ? -1 : gvLayout(gvc, graph, "osage");
+  for (int i = 0; i < 12; i++) {
+    low[i] = 0;
+  }
+  if (rc != 0) {
+    fputs("osage with no places from packing: no layout\n", stderr);
+    return 1;
+  }
+  const boxf bb = GD_bb(graph);
+  if (!(fabs(bb.LL.x) < 400) || !(fabs(bb.LL.y) < 400) ||
+      !(fabs(bb.UR.x) < 400) || !(fabs(bb.UR.y) < 400)) {
+    fprintf(stderr, "osage with no places from packing: box %g,%g,%g,%g\n",
+            bb.LL.x, bb.LL.y, bb.UR.x, bb.UR.y);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -4835,7 +4866,8 @@ int main(void) {
       ortho_over_a_tall_column(gvc) != 0 ||
       compound_falls_back_with_three_edges(gvc) != 0 ||
       kk_models_file_lengths_by_node(gvc) != 0 ||
-      fdp_with_no_places_from_packing(gvc) != 0) {
+      fdp_with_no_places_from_packing(gvc) != 0 ||
+      osage_with_no_places_from_packing(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

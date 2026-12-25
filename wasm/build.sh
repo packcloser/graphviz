@@ -2067,6 +2067,15 @@ edit "${gv}/lib/fdpgen/layout.c" \
   's/^\( *\)pt = \*pp++;$/\1pt = pp ? *pp++ : (pointf){0};/' \
   '^ *pt = pp ? \*pp++ : (pointf){0};$' "finalCC's places" 2
 
+# osage places what a graph holds with putRects, which answers no places
+# for packmode=aspect, and reads one for each through that null pointer
+# (layout, lib/osage/osageinit.c): upstream stops there on a read of address
+# 0, a wasm instance reads whatever its memory holds at 0. With no places
+# each stays where it is.
+edit "${gv}/lib/osage/osageinit.c" \
+  's/^	const pointf p = pts\[i\];$/	const pointf p = pts ? pts[i] : (pointf){0};/' \
+  '^	const pointf p = pts ? pts\[i\] : (pointf){0};$' "osage's places"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
