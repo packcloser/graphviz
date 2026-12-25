@@ -1324,6 +1324,92 @@ edit "${gv}/lib/neatogen/delaunay.c" \
   '/^void freeGraphData/,/^}/s/^	free(graph\[0\].ewgts);$/& free(graph[0].eweights);/' \
   '^	free(graph\[0\].ewgts); free(graph\[0\].eweights);$' freeGraphData
 
+# osage packs a cluster's own nodes and its clusters into its box, and a node
+# two clusters hold is packed by the first one laid out. A cluster left with
+# no node and no cluster of its own that way is not the empty cluster the
+# code looks for by counting, packs nothing, and keeps the box it started
+# from, inside out: every place under it is no number, and what places
+# labels stops. It gets the box of an empty cluster, or its label's.
+edit "${gv}/lib/osage/osageinit.c" \
+  's|^	/\* pack rectangles \*/$|	if (LIST_IS_EMPTY(\&gs) \&\& GD_label(g) == NULL) { GD_bb(g) = (boxf){.UR = {.x = DFLT_SZ, .y = DFLT_SZ}}; LIST_FREE(\&vals); LIST_FREE(\&gs); LIST_FREE(\&children); return; } /* pack rectangles */|' \
+  '^	if (LIST_IS_EMPTY(&gs) && GD_label(g) == NULL) { GD_bb(g) = (boxf){.UR = {.x = DFLT_SZ, .y = DFLT_SZ}}; LIST_FREE(&vals); LIST_FREE(&gs); LIST_FREE(&children); return; }' layout
+edit "${gv}/lib/osage/osageinit.c" \
+  's/^	if (total == 0) {$/	if (total == 0 || LIST_IS_EMPTY(\&gs)) {/' \
+  '^	if (total == 0 || LIST_IS_EMPTY(&gs)) {$' layout
+
+# twopi reads ranksep as the list of distances between its rings and uses
+# the last one for the rings the list does not reach. A ranksep whose first
+# entry is 0 or no number leaves that distance 0: every node is on the
+# centre, and what removes overlaps and draws edges gets places that are no
+# numbers. No distance read is the default distance.
+edit "${gv}/lib/twopigen/circle.c" \
+  's/^    for (uint64_t i = rk; i <= maxrank; i++) {$/    if (delx <= 0) delx = DEF_RANKSEP; for (uint64_t i = rk; i <= maxrank; i++) {/' \
+  '^    if (delx <= 0) delx = DEF_RANKSEP; for (uint64_t i = rk; i <= maxrank; i++) {$' getRankseps
+
+# sfdp takes K, the length it gives a spring, as it is written; below 0 is
+# its word for a length it works out, and 0 is a length of 0: forces divide
+# by it and no node has a place that is a number. fdp's K is bounded the
+# same way above. 0 is worked out too.
+edit "${gv}/lib/sfdpgen/sfdpinit.c" \
+  's/^    ctrl->K = late_double(g, agfindgraphattr(g, "K"), -1.0, 0.0);$/& if (ctrl->K <= 0) ctrl->K = -1.0;/' \
+  '^    ctrl->K = late_double(g, agfindgraphattr(g, "K"), -1.0, 0.0); if (ctrl->K <= 0) ctrl->K = -1.0;$' tuneControl
+
+# sfdp's smoothing (lib/sfdpgen/post_process.c) averages each node's
+# distance to its neighbours and asserts that it has one. A node whose only
+# edges are loops has none, and the assertion stops the instance. Its
+# average is 0, which nothing reads: the weights are made between
+# neighbours.
+edit "${gv}/lib/sfdpgen/post_process.c" \
+  's/^    assert(nz > 0);$/    if (nz == 0) nz = 1;/' \
+  '^    if (nz == 0) nz = 1;$' smoothing 2
+
+# The Voronoi adjustment (newpos, lib/neatogen/adjust.c) moves a node to the
+# centre of its cell: the sum of the cell's triangles' centres by their
+# areas, over the cell's area. A cell of fewer than three corners, or of
+# corners in a line, has no area, and the node is moved to 0 over 0. Nodes in
+# a line are enough, which sfdp gives for a small graph; this build has no
+# triangulation library, so overlap=prism and sfdp's default go this way
+# too. Such a node stays where it is.
+edit "${gv}/lib/neatogen/adjust.c" \
+  's/^    const Point anchor = ip->verts\[0\];$/    if (ip->n_verts < 3) return; const Point anchor = ip->verts[0];/' \
+  '^    if (ip->n_verts < 3) return; const Point anchor = ip->verts\[0\];$' newpos
+edit "${gv}/lib/neatogen/adjust.c" \
+  's/^    ip->site.coord.x = cx \/ totalArea;$/    if (!(totalArea > 0)) return; ip->site.coord.x = cx \/ totalArea;/' \
+  '^    if (!(totalArea > 0)) return; ip->site.coord.x = cx / totalArea;$' newpos
+
+# overlap=scale and overlap=scalexy (lib/neatogen/constraint.c) look for the
+# least scale that takes every two overlapping nodes apart. Two nodes at one
+# place are apart at no scale: mkOverlapSet writes that pair down as needing
+# an infinite one in x and in y, scale multiplies every place by it and
+# scalexy asserts that it found a finite one. Pinned nodes get there, and so
+# does twopi, which leaves at the origin the nodes of a component that
+# weight=0 cut off. Such a pair is left out, and the rest is scaled.
+edit "${gv}/lib/neatogen/constraint.c" \
+  '/^static pointf \*mkOverlapSet/,/^}/s/^	    if (OVERLAP(p->bb, q->bb)) {$/	    if (OVERLAP(p->bb, q->bb) \&\& (p->pos.x != q->pos.x || p->pos.y != q->pos.y)) {/' \
+  '^	    if (OVERLAP(p->bb, q->bb) && (p->pos.x != q->pos.x || p->pos.y != q->pos.y)) {$' mkOverlapSet
+
+# sfdp copies the places its embedding worked out to the nodes as they are.
+# Attributes it takes as written, such as a repulsiveforce of 1e5 (a power
+# distances are raised to), make them overflow into no number, and what
+# draws edges and places labels stops on them. A place that is no number is
+# the origin, and an error says so.
+edit "${gv}/lib/sfdpgen/sfdpinit.c" \
+  's/^	    ND_pos(n)\[i\] = npos\[i\];$/	    if (!isfinite(npos[i])) { npos[i] = 0; agerrorf("sfdp gave node %s a place that is no number\\n", agnameof(n)); } ND_pos(n)[i] = npos[i];/' \
+  '^	    if (!isfinite(npos\[i\])) { npos\[i\] = 0; agerrorf("sfdp gave node %s a place that is no number' sfdpLayout
+
+# The Voronoi adjustment keeps an array of corners for each node's cell
+# (addVertex, lib/neatogen/info.c). sortSites forgets every array at the
+# start of a round without freeing it, and freeNodes frees the first node's
+# only: 64 bytes a layout under fdp of `digraph { splines=false;
+# overlap=false; n0 [fixedsize=true]; n1; n1 -> n0; n0 -> n1 [headlabel="H"]; }`.
+# Each array is freed where it is forgotten.
+edit "${gv}/lib/neatogen/adjust.c" \
+  's/^	breakPoly(\&nodeInfo\[i\].poly);$/	breakPoly(\&nodeInfo[i].poly); free(nodeInfo[i].verts); nodeInfo[i].verts = NULL;/' \
+  '^	breakPoly(&nodeInfo\[i\].poly); free(nodeInfo\[i\].verts); nodeInfo\[i\].verts = NULL;$' freeNodes
+edit "${gv}/lib/neatogen/adjust.c" \
+  '/^static void sortSites/,/^}/s/^	ip->verts = NULL;$/	free(ip->verts); ip->verts = NULL;/' \
+  '^	free(ip->verts); ip->verts = NULL;$' sortSites
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count

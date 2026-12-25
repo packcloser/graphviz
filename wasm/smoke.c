@@ -3382,6 +3382,123 @@ static int dot_leaves_no_block(GVC_t *gvc) {
   return 0;
 }
 
+/* What removes overlaps by Voronoi cells leaves no block: it kept the corners
+ * of every cell but the first node's, of every round. */
+static int overlap_removal_leaves_no_block(GVC_t *gvc) {
+  static const char text[] =
+      "digraph { splines=false; overlap=false; n0 [fixedsize=true]; n1;"
+      " n1 -> n0; n0 -> n1 [headlabel=\"H\"]; }";
+  Agraph_t *graph = agmemread(text);
+  if (graph == NULL) {
+    fputs("overlap removal leaves no block: no graph read\n", stderr);
+    return 1;
+  }
+  enum { settle = 5, rounds = 20 };
+  long at = 0;
+  for (int round = 0; round < settle + rounds; round++) {
+    if (round == settle) {
+      at = blocks_live;
+    }
+    agreseterrors();
+    if (gvLayout(gvc, graph, "fdp") != 0 || agreseterrors() != 0) {
+      fputs("overlap removal leaves no block: no layout\n", stderr);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+  }
+  if (blocks_live != at) {
+    fprintf(stderr,
+            "overlap removal leaves no block: %ld blocks left by %d layouts\n",
+            blocks_live - at, (int)rounds);
+    return 1;
+  }
+  agclose(graph);
+  return 0;
+}
+
+/* Every engine gives every node a place that is a number and every edge a
+ * line of numbers. A place that is none stopped what places labels, or what
+ * looks for the middle of an edge. */
+static int every_node_at_a_number(GVC_t *gvc) {
+  static const struct {
+    const char *engine;
+    const char *graph;
+  } cases[] = {
+      {"osage",
+       "digraph { subgraph cluster_0 { n0; } subgraph cluster_1 {"
+       " n0; label=\"C1\"; } n0 -> n1 [xlabel=\"X\"]; }"},
+      {"osage",
+       "digraph { subgraph cluster_0 { n0; n3; n1; } subgraph"
+       " cluster_1 { n0; n3; } subgraph cluster_2 { n0; n3; n1;"
+       " label=\"C2\"; } n2 -> n3 [xlabel=\"X\"]; }"},
+      {"twopi",
+       "digraph { ranksep=\"0\"; overlap=prism; n0 -> n1; n0 -> n2"
+       " [label=\"L\"]; }"},
+      {"sfdp",
+       "digraph { K=0; n2 -> n1 [headlabel=\"H\"]; }"},
+      {"sfdp",
+       "digraph { smoothing=graph_dist; n0 -> n0; }"},
+      {"sfdp",
+       "digraph { splines=spline; overlap=prism; n3; n1 -> n0; n0"
+       " -> n3; n2 -> n3 [label=\"L\"]; }"},
+      {"sfdp",
+       "digraph { overlap=false; n0; n2 [shape=plaintext]; n3"
+       " [shape=polygon, skew=\"-1,-1\"]; n1 -> n1 [xlabel=\"X\"]; n0"
+       " -> n2; n3 -> n2; }"},
+      {"neato",
+       "digraph { overlap=scale; a [pos=\"0,0!\"]; b [pos=\"0,0!\"]; a"
+       " -> b [label=\"L\"]; }"},
+      {"neato",
+       "digraph { overlap=scalexy; a [pos=\"0,0!\"]; b [pos=\"0,0!\"];"
+       " c [pos=\"0,0!\"]; a -> b [label=\"L\"]; b -> c; }"},
+      {"twopi",
+       "digraph { overlap=scale; n4 -> n3 [weight=\"0\"]; n2 -> n1"
+       " [headlabel=\"H\"]; }"},
+      {"sfdp",
+       "digraph { repulsiveforce=\"1e5\"; n0 -> n1 [label=\"L\"]; }"},
+      /* more graphs that left a node nowhere */
+  };
+  /* What the engines say of these graphs is not what is looked at. */
+  const agerrlevel_t said = agseterr(AGMAX);
+  for (size_t k = 0; k < sizeof cases / sizeof cases[0]; k++) {
+    Agraph_t *graph = agmemread(cases[k].graph);
+    if (graph == NULL) {
+      fputs("every node at a number: no graph read\n", stderr);
+      return 1;
+    }
+    if (gvLayout(gvc, graph, cases[k].engine) != 0) {
+      fprintf(stderr, "every node at a number: no layout of %s under %s\n",
+              cases[k].graph, cases[k].engine);
+      return 1;
+    }
+    for (Agnode_t *n = agfstnode(graph); n != NULL; n = agnxtnode(graph, n)) {
+      int numbers = isfinite(ND_coord(n).x) && isfinite(ND_coord(n).y);
+      for (Agedge_t *e = agfstout(graph, n); e != NULL && numbers;
+           e = agnxtout(graph, e)) {
+        for (size_t b = 0; ED_spl(e) != NULL && b < ED_spl(e)->size; b++) {
+          const bezier line = ED_spl(e)->list[b];
+          for (size_t p = 0; p < line.size; p++) {
+            numbers = numbers && isfinite(line.list[p].x) &&
+                      isfinite(line.list[p].y);
+          }
+        }
+      }
+      if (!numbers) {
+        fprintf(stderr,
+                "every node at a number: %s or an edge from it is at none in "
+                "%s under %s\n",
+                agnameof(n), cases[k].graph, cases[k].engine);
+        return 1;
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  agreseterrors();
+  agseterr(said);
+  return 0;
+}
+
 /* neato too leaves no block: it kept the edges' weights of every layout of a
  * graph that declares weight. */
 static int neato_leaves_no_block(GVC_t *gvc) {
@@ -3605,7 +3722,9 @@ int main(void) {
       one_drawing_however_many_layouts(gvc) != 0 ||
       labelled_subgraphs_laid_out(gvc) != 0 ||
       clusters_sharing_nodes_laid_out(gvc) != 0 || dot_keeps_nothing(gvc) != 0 ||
-      dot_leaves_no_block(gvc) != 0 || neato_leaves_no_block(gvc) != 0) {
+      dot_leaves_no_block(gvc) != 0 || neato_leaves_no_block(gvc) != 0 ||
+      every_node_at_a_number(gvc) != 0 ||
+      overlap_removal_leaves_no_block(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
