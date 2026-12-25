@@ -1388,6 +1388,15 @@ edit "${gv}/lib/neatogen/constraint.c" \
   '/^static pointf \*mkOverlapSet/,/^}/s/^	    if (OVERLAP(p->bb, q->bb)) {$/	    if (OVERLAP(p->bb, q->bb) \&\& (p->pos.x != q->pos.x || p->pos.y != q->pos.y)) {/' \
   '^	    if (OVERLAP(p->bb, q->bb) && (p->pos.x != q->pos.x || p->pos.y != q->pos.y)) {$' mkOverlapSet
 
+# sfdp copies the places its embedding worked out to the nodes as they are.
+# Attributes it takes as written, such as a repulsiveforce of 1e5 (a power
+# distances are raised to), make them overflow into no number, and what
+# draws edges and places labels stops on them. A place that is no number is
+# the origin, and an error says so.
+edit "${gv}/lib/sfdpgen/sfdpinit.c" \
+  's/^	    ND_pos(n)\[i\] = npos\[i\];$/	    if (!isfinite(npos[i])) { npos[i] = 0; agerrorf("sfdp gave node %s a place that is no number\\n", agnameof(n)); } ND_pos(n)[i] = npos[i];/' \
+  '^	    if (!isfinite(npos\[i\])) { npos\[i\] = 0; agerrorf("sfdp gave node %s a place that is no number' sfdpLayout
+
 # record_path (lib/common/shapes.c) gives the box an edge's end runs in at a
 # record node from the field the end's port is over, and answers that it did
 # so even when the port is over no field, with neither the box nor the count

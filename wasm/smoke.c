@@ -3420,6 +3420,8 @@ static int every_node_at_a_number(GVC_t *gvc) {
       {"twopi",
        "digraph { overlap=scale; n4 -> n3 [weight=\"0\"]; n2 -> n1"
        " [headlabel=\"H\"]; }"},
+      {"sfdp",
+       "digraph { repulsiveforce=\"1e5\"; n0 -> n1 [label=\"L\"]; }"},
       /* more graphs that left a node nowhere */
   };
   /* What the engines say of these graphs is not what is looked at. */
