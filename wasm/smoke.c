@@ -4944,6 +4944,134 @@ static int ortho_makes_no_maze_past_memory(GVC_t *gvc) {
                           "after ortho past memory");
 }
 
+/* concentrate with several edges back between two nodes: the arrowhead came
+ * from whichever of them a look-up by address found, and the drawing changed
+ * with what had been allocated before. The same graph is laid out after
+ * blocks of several sizes were allocated and freed, and after other graphs;
+ * then a subgraph is, beside edges of the root that are not in it. */
+static int concentrate_takes_the_same_arrowhead(GVC_t *gvc) {
+  static const char text[] =
+      "digraph { ordering=out; concentrate=true; n0 -> n0 [label=\"L2\","
+      " sametail=t1]; n1 -> n0 [weight=1, dir=none, headlabel=\"h\"];"
+      " n0 -> n1 [minlen=0, headlabel=\"h\"]; n0 -> n1 [label=\"L5\","
+      " weight=5, constraint=false]; n1 -> n0; n2 -> n3 [headport=n];"
+      " n0 -> n0 [dir=none, headlabel=\"h\"]; }";
+  static const char *const before[] = {
+      "digraph { subgraph cluster_0 { n6; } { rank=same; n0; n2; }"
+      " n6 -> n0 [constraint=false]; n6 -> n0; }",
+      "digraph { a -> b; b -> c; c -> a; }", "graph { x -- y; }"};
+  char *first = NULL;
+  size_t first_length = 0;
+  const agerrlevel_t said = agseterr(AGMAX);
+  for (int turn = 0; turn < 12; turn++) {
+    void *held[8] = {0};
+    for (int i = 0; i < turn % 8; i++) {
+      held[i] = malloc((size_t)(24 + 40 * i * turn));
+    }
+    Agraph_t *other = agmemread(before[turn % 3]);
+    if (other != NULL && gvLayout(gvc, other, "dot") == 0) {
+      gvFreeLayout(gvc, other);
+    }
+    Agraph_t *graph = agmemread(text);
+    char *data = NULL;
+    size_t length = 0;
+    const int failed = graph == NULL || gvLayout(gvc, graph, "dot") != 0 ||
+                       gvRenderData(gvc, graph, "plain", &data, &length) != 0;
+    for (int i = 0; i < 8; i++) {
+      free(held[i]);
+    }
+    if (other != NULL) {
+      agclose(other);
+    }
+    if (failed) {
+      agseterr(said);
+      fputs("concentrate, the same arrowhead: no drawing\n", stderr);
+      return 1;
+    }
+    if (first == NULL) {
+      first = data;
+      first_length = length;
+    } else {
+      const int same =
+          length == first_length && memcmp(data, first, length) == 0;
+      gvFreeRenderData(data);
+      if (!same) {
+        agseterr(said);
+        fprintf(stderr,
+                "concentrate, the same arrowhead: turn %d has another"
+                " drawing\n",
+                turn);
+        return 1;
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  gvFreeRenderData(first);
+  /* A subgraph laid out: the root's edges outside it have no layout record,
+   * and what was read as theirs was whatever lay there. Each such edge is
+   * given a record of this test's, which cgraph puts first among the
+   * edge's records, filled with the mark of an undrawn edge; s is drawn the
+   * same with or without an edge of the root between its two nodes, before
+   * or after it. */
+  static const char *const roots[] = {
+      "digraph { concentrate=true; b; a; p3 -> q0 [color=red];"
+      " subgraph s { b -> a; a -> b; } }",
+      "digraph { concentrate=true; b; a; p3 -> q0 [color=red];"
+      " a -> b [dir=none, penwidth=6, minlen=6, fontsize=6, weight=10];"
+      " subgraph s { b -> a; a -> b; } }",
+      "digraph { concentrate=true; b; a; p3 -> q0 [color=red];"
+      " subgraph s { b -> a; a -> b; }"
+      " a -> b [dir=none, penwidth=6, minlen=6, fontsize=6, weight=10]; }"};
+  char *sub_first = NULL;
+  for (int turn = 0; turn < 6; turn++) {
+    Agraph_t *root = agmemread(roots[turn % 3]);
+    Agraph_t *sub = root != NULL ? agsubg(root, "s", 0) : NULL;
+    for (Agnode_t *n = sub != NULL ? agfstnode(root) : NULL; n != NULL;
+         n = agnxtnode(root, n)) {
+      for (Agedge_t *e = agfstout(root, n); e != NULL;
+           e = agnxtout(root, e)) {
+        if (!agcontains(sub, e)) {
+          char *const mark = agbindrec(e, "smoke_undrawn", 512, 0);
+          memset(mark + sizeof(Agrec_t), 6, 512 - sizeof(Agrec_t));
+        }
+      }
+    }
+    char *data = NULL;
+    size_t length = 0;
+    if (sub == NULL || gvLayout(gvc, sub, "dot") != 0 ||
+        gvRenderData(gvc, sub, "dot", &data, &length) != 0) {
+      agseterr(said);
+      fputs("concentrate, the same arrowhead: no drawing of a subgraph\n",
+            stderr);
+      return 1;
+    }
+    const char *const edge = strstr(data, "b -> a");
+    char *const drawn = strdup(edge != NULL ? edge : "");
+    gvFreeRenderData(data);
+    gvFreeLayout(gvc, sub);
+    agclose(root);
+    if (drawn == NULL || drawn[0] == '\0' ||
+        (sub_first != NULL && strcmp(drawn, sub_first) != 0)) {
+      agseterr(said);
+      fprintf(stderr,
+              "concentrate, the same arrowhead: turn %d draws the subgraph's"
+              " edge another way\n",
+              turn);
+      return 1;
+    }
+    if (sub_first == NULL) {
+      sub_first = drawn;
+    } else {
+      free(drawn);
+    }
+  }
+  free(sub_first);
+  agreseterrors();
+  agseterr(said);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5063,7 +5191,8 @@ int main(void) {
       sgd_with_every_node_pinned(gvc) != 0 ||
       tables_freed_after_a_packed_layout(gvc) != 0 ||
       a_place_that_is_no_number_is_not_adjusted(gvc) != 0 ||
-      ortho_makes_no_maze_past_memory(gvc) != 0) {
+      ortho_makes_no_maze_past_memory(gvc) != 0 ||
+      concentrate_takes_the_same_arrowhead(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

@@ -2169,6 +2169,23 @@ edit "${gv}/lib/ortho/partition.c" \
   's/^        LIST_APPEND(&rs, newbox);$/        { if (LIST_SIZE(\&rs) >= SIZE_MAX \/ 256) { LIST_FREE(\&rs); i = LIST_SIZE(\&vert_decomp) - 1; break; } LIST_APPEND(\&rs, newbox); }/' \
   '^        { if (LIST_SIZE(&rs) >= SIZE_MAX / 256) { LIST_FREE(&rs); i = LIST_SIZE(&vert_decomp) - 1; break; } LIST_APPEND(&rs, newbox); }$' "partition's rectangles"
 
+# With concentrate, dot draws one edge for an edge and the unlabelled edge
+# that runs the other way, and takes the arrowhead of that other edge for it
+# (arrow_flags, lib/common/arrows.c). It looks the other edge up with
+# agfindedge, which answers any one of the edges between the two nodes: which
+# one depends on the shape of a tree ordered by the nodes' identifiers, and
+# those are the addresses of their names. With several edges back, one graph
+# got one drawing or another by what the instance had allocated before (upstream
+# the same). The edge taken is the last, in the order the graph was written,
+# that concentrate left undrawn, or the first of all when there is none; an
+# edge with no layout record, one outside the subgraph being laid out, is
+# passed over. A graph laid out alone can get another arrowhead than before:
+# `digraph { concentrate=true; a -> b; b -> a [dir=none]; b -> a [label=x]; }` had one
+# at both ends and has one at b.
+edit "${gv}/lib/common/arrows.c" \
+  's/^	f = agfindedge(agraphof(aghead(e)), aghead(e), agtail(e));$/	f = NULL; for (edge_t *packcloser_f = agfstout(agraphof(aghead(e)), aghead(e)); packcloser_f; packcloser_f = agnxtout(agraphof(aghead(e)), packcloser_f)) { if (aghead(packcloser_f) != agtail(e) || packcloser_f == e || !aggetrec(packcloser_f, "Agedgeinfo_t", 0)) continue; if (!f || ED_edge_type(packcloser_f) == IGNORED) f = packcloser_f; } if (!f) return;/' \
+  '^	f = NULL; for (edge_t \*packcloser_f = agfstout(agraphof(aghead(e)), aghead(e)); .* if (!f) return;$' "arrow_flags' other edge"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

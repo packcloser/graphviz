@@ -141,6 +141,7 @@
 # to lay out a graph with packing off, then one with packing on, and free both, counting blocks,
 # to lay out under neato a graph whose places come out as no numbers, with overlaps to remove,
 # to lay out staircases of 2,000, 2,200 and 5,000 boxes with splines=ortho,
+# to lay out twelve times, after other graphs, a graph that concentrate draws with one arrowhead for several edges back, and a subgraph beside edges of the root,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -291,4 +292,5 @@ echo "neato: mode=sgd with every node pinned leaves them in place"
 echo "neato: a layout freed after a packed one leaves no block behind"
 echo "neato: a place that is no number fails the layout before overlaps are removed"
 echo "ortho: a maze past what memory holds is not made, and the layout comes back"
+echo "dot: concentrate takes the same arrowhead whatever came before"
 echo "the dot engine: 5 nodes laid out"
