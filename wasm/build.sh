@@ -2199,6 +2199,41 @@ edit "${gv}/lib/dotgen/rank.c" \
   's/^      renewlist(&ND_out(n), &to_free);$/      for (size_t i = 0; i < ND_out(n).size; i++) for (edge_t *o = ED_to_orig(ND_out(n).list[i]); o \&\& AGDATA(o)->name == NULL; o = ED_to_orig(o)) LIST_APPEND(\&to_free, o); renewlist(\&ND_out(n), \&to_free);/' \
   'LIST_APPEND(&to_free, o); renewlist(&ND_out(n), &to_free);$' "cleanup1's edges turned round"
 
+# neato's mode=hier takes the distances between nodes from two walks of the
+# graph that add each edge's len as a whole number: bfs (lib/neatogen/bfs.c)
+# for the distances its springs want (compute_apsp_packed, which "assumes
+# integral weights > 0") and ngdijkstra (lib/neatogen/dijkstra.c) for the
+# places it starts from (IMDS_given_dim). A len below 1 added 0, two nodes
+# at no distance. Upstream stops on most such graphs, on a division by that
+# 0; the library, which no longer stops, drew the two ends at one place and,
+# with a levelsgap, small graphs hundreds of inches wide: 724 inches for
+# `digraph { mode=hier; levelsgap=0.5; a -> b [len=3]; a -> c [len=0.5]; }`.
+# In those two walks of mode=hier a len below 1 counts as 1, the shortest
+# distance a whole number holds. Every other use of the two walks reads a
+# len as before: neato's other modes start from them too, and would draw
+# other graphs differently.
+edit "${gv}/lib/neatogen/bfs.h" \
+  's/^PRIVATE void bfs(int vertex, vtx_data \*graph, int n, DistType \*dist);$/& extern int packcloser_whole_len_floor;/' \
+  '^PRIVATE void bfs(int vertex, vtx_data \*graph, int n, DistType \*dist); extern int packcloser_whole_len_floor;$' "bfs.h's floor"
+edit "${gv}/lib/neatogen/bfs.c" \
+  's/^void bfs(int vertex, vtx_data \*graph, int n, DistType \*dist) {$/int packcloser_whole_len_floor; &/' \
+  '^int packcloser_whole_len_floor; void bfs(int vertex, vtx_data \*graph, int n, DistType \*dist) {$' "the floor"
+edit "${gv}/lib/neatogen/bfs.c" \
+  's/^                                  : (DistType)graph\[closestVertex\].ewgts\[i\];$/                                  : packcloser_whole_len_floor \&\& graph[closestVertex].ewgts[i] < 1 ? 1 : (DistType)graph[closestVertex].ewgts[i];/' \
+  '^                                  : packcloser_whole_len_floor && graph\[closestVertex\].ewgts\[i\] < 1 ? 1 : (DistType)graph\[closestVertex\].ewgts\[i\];$' "the len bfs adds"
+edit "${gv}/lib/neatogen/dijkstra.c" \
+  's/^	dist\[graph\[vertex\].edges\[i\]\] = (DistType) graph\[vertex\].ewgts\[i\];$/	dist[graph[vertex].edges[i]] = packcloser_whole_len_floor \&\& graph[vertex].ewgts[i] < 1 ? 1 : (DistType) graph[vertex].ewgts[i];/' \
+  '^	dist\[graph\[vertex\].edges\[i\]\] = packcloser_whole_len_floor && graph\[vertex\].ewgts\[i\] < 1 ? 1 : (DistType) graph\[vertex\].ewgts\[i\];$' "the len ngdijkstra starts from"
+edit "${gv}/lib/neatogen/dijkstra.c" \
+  's/^			(DistType)graph\[closestVertex\].ewgts\[i\], dist);$/			(packcloser_whole_len_floor \&\& graph[closestVertex].ewgts[i] < 1 ? 1 : (DistType)graph[closestVertex].ewgts[i]), dist);/' \
+  '^			(packcloser_whole_len_floor && graph\[closestVertex\].ewgts\[i\] < 1 ? 1 : (DistType)graph\[closestVertex\].ewgts\[i\]), dist);$' "the len ngdijkstra adds"
+edit "${gv}/lib/neatogen/constrained_majorization.c" \
+  's/^	    if (IMDS_given_dim(graph, n, y, x, Epsilon)) {$/	    extern int packcloser_whole_len_floor; packcloser_whole_len_floor = 1; const int packcloser_failed = IMDS_given_dim(graph, n, y, x, Epsilon); packcloser_whole_len_floor = 0; if (packcloser_failed) {/' \
+  '^	    extern int packcloser_whole_len_floor; packcloser_whole_len_floor = 1; const int packcloser_failed = IMDS_given_dim(graph, n, y, x, Epsilon); packcloser_whole_len_floor = 0; if (packcloser_failed) {$' "the places mode=hier starts from, by whole lens"
+edit "${gv}/lib/neatogen/constrained_majorization.c" \
+  's/^	Dij = compute_apsp_packed(graph, n);$/	{ extern int packcloser_whole_len_floor; packcloser_whole_len_floor = 1; Dij = compute_apsp_packed(graph, n); packcloser_whole_len_floor = 0; }/' \
+  '^	{ extern int packcloser_whole_len_floor; packcloser_whole_len_floor = 1; Dij = compute_apsp_packed(graph, n); packcloser_whole_len_floor = 0; }$' "the distances mode=hier's springs want"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
