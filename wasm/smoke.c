@@ -5111,6 +5111,50 @@ static int edge_turned_round_at_a_min_rank_freed(GVC_t *gvc) {
   return 0;
 }
 
+/* mode=hier with a len below 1 and a levelsgap: the two ends were at no
+ * distance, and three nodes were drawn 724 inches wide. */
+static int hier_short_edge_drawn_in_proportion(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { mode=hier; levelsgap=0.5; a -> b [len=3];"
+      " a -> c [len=0.5]; }",
+      "digraph { mode=hier; levelsgap=0.5; a -> b; a -> c [len=0.5]; }",
+      "digraph { mode=hier; a -> b [len=3]; a -> c [len=0.5]; }"};
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    Agraph_t *graph = agmemread(graphs[k]);
+    char *data = NULL;
+    size_t length = 0;
+    double scale = 0, width = 0, height = 0;
+    if (graph == NULL || gvLayout(gvc, graph, "neato") != 0 ||
+        gvRenderData(gvc, graph, "plain", &data, &length) != 0 ||
+        sscanf(data, "graph %lf %lf %lf", &scale, &width, &height) != 3) {
+      fputs("mode=hier, a short edge in proportion: no drawing\n", stderr);
+      return 1;
+    }
+    gvFreeRenderData(data);
+    const double ax = ND_pos(agnode(graph, "a", 0))[0];
+    const double cx = ND_pos(agnode(graph, "c", 0))[0];
+    const double ay = ND_pos(agnode(graph, "a", 0))[1];
+    const double cy = ND_pos(agnode(graph, "c", 0))[1];
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (!(width > 0 && width < 10 && height > 0 && height < 10)) {
+      fprintf(stderr,
+              "mode=hier, a short edge in proportion: graph %zu is %g by %g"
+              " inches\n",
+              k, width, height);
+      return 1;
+    }
+    if (ax == cx && ay == cy) {
+      fprintf(stderr,
+              "mode=hier, a short edge in proportion: graph %zu has a and c"
+              " at one place\n",
+              k);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5232,7 +5276,8 @@ int main(void) {
       a_place_that_is_no_number_is_not_adjusted(gvc) != 0 ||
       ortho_makes_no_maze_past_memory(gvc) != 0 ||
       concentrate_takes_the_same_arrowhead(gvc) != 0 ||
-      edge_turned_round_at_a_min_rank_freed(gvc) != 0) {
+      edge_turned_round_at_a_min_rank_freed(gvc) != 0 ||
+      hier_short_edge_drawn_in_proportion(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
