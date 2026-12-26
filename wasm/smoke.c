@@ -5072,6 +5072,45 @@ static int concentrate_takes_the_same_arrowhead(GVC_t *gvc) {
   return 0;
 }
 
+/* dot: an edge of a cluster that reaches a rank=min or rank=source node
+ * left, each layout, the edge the ranking had turned round for it. */
+static int edge_turned_round_at_a_min_rank_freed(GVC_t *gvc) {
+  static const char *const graphs[] = {
+      "digraph { subgraph cluster_1 { a; } { rank=min; b; } a -> b; }",
+      "digraph { subgraph cluster_1 { a; } { rank=source; b; } a -> b;"
+      " c -> b; }",
+      "digraph { subgraph cluster_1 { label=\"C1\"; n5; n3; }"
+      " { rank=min; n2; n5; } n4 -> n3; n3 -> n2 [tailport=c]; }"};
+  const agerrlevel_t said = agseterr(AGMAX);
+  for (size_t k = 0; k < sizeof(graphs) / sizeof(graphs[0]); k++) {
+    long at = 0;
+    for (int turn = 0; turn < 4; turn++) {
+      if (turn == 1) {
+        at = blocks_live;
+      }
+      Agraph_t *graph = agmemread(graphs[k]);
+      if (graph == NULL || gvLayout(gvc, graph, "dot") != 0) {
+        agseterr(said);
+        fputs("edge turned round at a min rank: no layout\n", stderr);
+        return 1;
+      }
+      gvFreeLayout(gvc, graph);
+      agclose(graph);
+    }
+    if (blocks_live != at) {
+      agseterr(said);
+      fprintf(stderr,
+              "edge turned round at a min rank: %ld blocks left by three"
+              " rounds of graph %zu\n",
+              blocks_live - at, k);
+      return 1;
+    }
+  }
+  agreseterrors();
+  agseterr(said);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5192,7 +5231,8 @@ int main(void) {
       tables_freed_after_a_packed_layout(gvc) != 0 ||
       a_place_that_is_no_number_is_not_adjusted(gvc) != 0 ||
       ortho_makes_no_maze_past_memory(gvc) != 0 ||
-      concentrate_takes_the_same_arrowhead(gvc) != 0) {
+      concentrate_takes_the_same_arrowhead(gvc) != 0 ||
+      edge_turned_round_at_a_min_rank_freed(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

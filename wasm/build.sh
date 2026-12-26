@@ -2186,6 +2186,19 @@ edit "${gv}/lib/common/arrows.c" \
   's/^	f = agfindedge(agraphof(aghead(e)), aghead(e), agtail(e));$/	f = NULL; for (edge_t *packcloser_f = agfstout(agraphof(aghead(e)), aghead(e)); packcloser_f; packcloser_f = agnxtout(agraphof(aghead(e)), packcloser_f)) { if (aghead(packcloser_f) != agtail(e) || packcloser_f == e || !aggetrec(packcloser_f, "Agedgeinfo_t", 0)) continue; if (!f || ED_edge_type(packcloser_f) == IGNORED) f = packcloser_f; } if (!f) return;/' \
   '^	f = NULL; for (edge_t \*packcloser_f = agfstout(agraphof(aghead(e)), aghead(e)); .* if (!f) return;$' "arrow_flags' other edge"
 
+# For an edge into or out of a cluster, dot's ranking makes a node of its own
+# and two edges from it, one to each end (interclust1, lib/dotgen/class1.c).
+# An edge that enters the node of a rank=min or rank=source set is turned
+# round (minmax_edges, lib/dotgen/rank.c): reverse_edge takes it off its
+# nodes' lists and puts an edge the other way that names it. The ranking's
+# clean-up (cleanup1) frees the edges on the lists, so the one taken off was
+# lost with its record, 280 bytes each layout (upstream the same). The
+# clean-up frees as well what an edge on a list names that is no edge of the
+# graph.
+edit "${gv}/lib/dotgen/rank.c" \
+  's/^      renewlist(&ND_out(n), &to_free);$/      for (size_t i = 0; i < ND_out(n).size; i++) for (edge_t *o = ED_to_orig(ND_out(n).list[i]); o \&\& AGDATA(o)->name == NULL; o = ED_to_orig(o)) LIST_APPEND(\&to_free, o); renewlist(\&ND_out(n), \&to_free);/' \
+  'LIST_APPEND(&to_free, o); renewlist(&ND_out(n), &to_free);$' "cleanup1's edges turned round"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
