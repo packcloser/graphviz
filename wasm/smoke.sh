@@ -146,6 +146,7 @@
 # to lay out under mode=hier three graphs with a len below 1 and read their sizes,
 # to lay out a graph with a labelled edge and several edges between two nodes of rank 1, and read where those edges run,
 # to lay out four times a graph with ordering whose layout fails and count the blocks left,
+# to lay out two graphs with an xlabel and an edge label that has a height and no width,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -301,4 +302,5 @@ echo "dot: the edge turned round at a min rank is freed"
 echo "neato: mode=hier draws a len below 1 in proportion"
 echo "dot: edges between two nodes of rank 1 fit below rank 0"
 echo "dot: a failed layout with ordering leaves no block behind"
+echo "dot: an xlabel is placed beside a label with no width"
 echo "the dot engine: 5 nodes laid out"

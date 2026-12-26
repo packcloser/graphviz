@@ -2260,6 +2260,18 @@ edit "${gv}/lib/dotgen/dotinit.c" \
   's/^	if (AGDATA(e)->name == NULL \&\& ED_edge_type(e) == REVERSED) {$/	if (AGDATA(e)->name == NULL \&\& ED_edge_type(e) == FLATORDER) { free(e->base.data); free(e); continue; } if (AGDATA(e)->name == NULL \&\& ED_edge_type(e) == REVERSED) {/' \
   '^	if (AGDATA(e)->name == NULL && ED_edge_type(e) == FLATORDER) { free(e->base.data); free(e); continue; } if (AGDATA(e)->name == NULL && ED_edge_type(e) == REVERSED) {$' "the ordering edges a failed layout leaves"
 
+# Placing an xlabel, xlintersections (lib/label/xlabels.c) counts the
+# objects with no size that the label would cover, and lblenclosing asserts
+# that the object it is given has neither width nor height. It is given
+# every object that does not have both: an edge label with a height and no
+# width (a line break alone, or a text an application measured so) failed
+# the assertion, and the instance stopped. Upstream's release build has no
+# assertions and reads such an object as a point; so does this, with the
+# assertion gone.
+edit "${gv}/lib/label/xlabels.c" \
+  's/^  assert(objp1->sz.x == 0 \&\& objp1->sz.y == 0);$/  (void)objp1->sz;/' \
+  '^  (void)objp1->sz;$' "lblenclosing's assertion"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
