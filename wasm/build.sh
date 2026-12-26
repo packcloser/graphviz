@@ -2247,6 +2247,19 @@ edit "${gv}/lib/dotgen/dotsplines.c" \
   's/^      prevr = GD_rank(g) + (r - 2);$/      prevr = GD_rank(g) + (r > 1 ? r - 2 : r - 1);/' \
   '^      prevr = GD_rank(g) + (r > 1 ? r - 2 : r - 1);$' "make_flat_edge's rank above"
 
+# With ordering, dot's crossing step puts edges of its own between the
+# nodes of a rank to hold their order (do_ordering_node,
+# lib/dotgen/mincross.c), and its clean-up (cleanup2) frees the ones on the
+# nodes it finds in the ranks. When a node cannot be put in its rank the
+# layout fails (install_in_rank) with nodes not yet in any rank, and their
+# ordering edges were lost, 280 bytes each. dot_cleanup frees the ordering
+# edges still on a node's list.
+# Not through delete_flat_edge: the node at the other end can be a virtual
+# one this walk has already freed.
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/^	if (AGDATA(e)->name == NULL \&\& ED_edge_type(e) == REVERSED) {$/	if (AGDATA(e)->name == NULL \&\& ED_edge_type(e) == FLATORDER) { free(e->base.data); free(e); continue; } if (AGDATA(e)->name == NULL \&\& ED_edge_type(e) == REVERSED) {/' \
+  '^	if (AGDATA(e)->name == NULL && ED_edge_type(e) == FLATORDER) { free(e->base.data); free(e); continue; } if (AGDATA(e)->name == NULL && ED_edge_type(e) == REVERSED) {$' "the ordering edges a failed layout leaves"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

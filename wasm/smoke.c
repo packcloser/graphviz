@@ -5212,6 +5212,43 @@ static int flat_edges_of_rank_one_fit_below_rank_zero(GVC_t *gvc) {
   return bad;
 }
 
+/* dot: a layout with ordering that failed for a node outside its ranks left
+ * the ordering edges of the nodes not yet in a rank. */
+static int ordering_edges_of_a_failed_layout_freed(GVC_t *gvc) {
+  static const char text[] =
+      "digraph { ordering=out; concentrate=true; subgraph cluster_1 {"
+      " label=\"C1\"; n4; n1; n2 -> n0 [label=\"L1\", tailport=s, headport=s];"
+      " subgraph cluster_2 { n3; n3 -> n2; } } { rank=source; n2; n1; }"
+      " { rank=same; n0; n4; } { n3; } n0 -> n0 [label=\"L3\", weight=2];"
+      " n3 -> n2; n2 -> n1 [tailport=s]; n0 -> n1; }";
+  const agerrlevel_t said = agseterr(AGMAX);
+  long at = 0;
+  for (int turn = 0; turn < 4; turn++) {
+    if (turn == 1) {
+      at = blocks_live;
+    }
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL || gvLayout(gvc, graph, "dot") == 0) {
+      agseterr(said);
+      fputs("ordering edges of a failed layout: the layout did not fail\n",
+            stderr);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  agreseterrors();
+  agseterr(said);
+  if (blocks_live != at) {
+    fprintf(stderr,
+            "ordering edges of a failed layout: %ld blocks left by three"
+            " rounds\n",
+            blocks_live - at);
+    return 1;
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5335,7 +5372,8 @@ int main(void) {
       concentrate_takes_the_same_arrowhead(gvc) != 0 ||
       edge_turned_round_at_a_min_rank_freed(gvc) != 0 ||
       hier_short_edge_drawn_in_proportion(gvc) != 0 ||
-      flat_edges_of_rank_one_fit_below_rank_zero(gvc) != 0) {
+      flat_edges_of_rank_one_fit_below_rank_zero(gvc) != 0 ||
+      ordering_edges_of_a_failed_layout_freed(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

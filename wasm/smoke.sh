@@ -145,6 +145,7 @@
 # to lay out four times three graphs with an edge from a cluster to a rank=min or rank=source node and count the blocks left,
 # to lay out under mode=hier three graphs with a len below 1 and read their sizes,
 # to lay out a graph with a labelled edge and several edges between two nodes of rank 1, and read where those edges run,
+# to lay out four times a graph with ordering whose layout fails and count the blocks left,
 # then to read a graph,
 # lay it out and write it, under wasmtime.
 #   smoke.sh <directory holding lib/ and include/> <wasi-sdk directory> [<graphviz version>]
@@ -299,4 +300,5 @@ echo "dot: concentrate takes the same arrowhead whatever came before"
 echo "dot: the edge turned round at a min rank is freed"
 echo "neato: mode=hier draws a len below 1 in proportion"
 echo "dot: edges between two nodes of rank 1 fit below rank 0"
+echo "dot: a failed layout with ordering leaves no block behind"
 echo "the dot engine: 5 nodes laid out"
