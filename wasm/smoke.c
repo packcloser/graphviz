@@ -5249,6 +5249,41 @@ static int ordering_edges_of_a_failed_layout_freed(GVC_t *gvc) {
   return 0;
 }
 
+/* dot: an edge label with a height and no width, beside an xlabel to place,
+ * failed an assertion of lblenclosing. */
+static int xlabel_beside_a_label_with_no_width(GVC_t *gvc) {
+  static const char *const texts[] = {
+      "digraph { a -> b [label=\"\\n\"]; c -> d [xlabel=\"x\"]; }",
+      "digraph { a -> b [label=\"\\l\\r\"]; a -> c [xlabel=\"x\"]; }",
+  };
+  for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
+    Agraph_t *graph = agmemread(texts[i]);
+    if (graph == NULL || gvLayout(gvc, graph, "dot") != 0) {
+      fprintf(stderr, "xlabel beside a label with no width: graph %zu is not"
+                      " laid out\n",
+              i);
+      return 1;
+    }
+    int placed = 0;
+    for (Agnode_t *n = agfstnode(graph); n; n = agnxtnode(graph, n)) {
+      for (Agedge_t *e = agfstout(graph, n); e; e = agnxtout(graph, e)) {
+        if (ED_xlabel(e) && ED_xlabel(e)->set) {
+          placed++;
+        }
+      }
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+    if (placed != 1) {
+      fprintf(stderr, "xlabel beside a label with no width: graph %zu has %d"
+                      " xlabels placed, not 1\n",
+              i, placed);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5373,7 +5408,8 @@ int main(void) {
       edge_turned_round_at_a_min_rank_freed(gvc) != 0 ||
       hier_short_edge_drawn_in_proportion(gvc) != 0 ||
       flat_edges_of_rank_one_fit_below_rank_zero(gvc) != 0 ||
-      ordering_edges_of_a_failed_layout_freed(gvc) != 0) {
+      ordering_edges_of_a_failed_layout_freed(gvc) != 0 ||
+      xlabel_beside_a_label_with_no_width(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
