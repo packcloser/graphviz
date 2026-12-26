@@ -5155,6 +5155,63 @@ static int hier_short_edge_drawn_in_proportion(GVC_t *gvc) {
   return 0;
 }
 
+/* dot: several edges between two nodes of rank 1 in a graph with a labelled
+ * edge were fitted below a rank before the first, and were not drawn. They
+ * are drawn, between their nodes and the node of rank 0. */
+static int flat_edges_of_rank_one_fit_below_rank_zero(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph { concentrate=true; subgraph cluster_1 { n1; n3;"
+      " n0 -> n5 [dir=back]; { rank=same; n2; n0; } } { rank=sink; n6; }"
+      " n6 -> n1 [tailport=c, weight=5]; n1 -> n4 [minlen=2];"
+      " n4 -> n1 [minlen=0]; n4 -> n6 [label=\"L8\"]; n0 -> n2;"
+      " n2 -> n0 [tailport=s, headport=n, weight=100];"
+      " n2 -> n4 [headport=w, constraint=false]; n4 -> n2;"
+      " n0 -> n2 [minlen=3]; n2 -> n0 [tailport=ne, samehead=h1]; }");
+  const agerrlevel_t said = agseterr(AGMAX);
+  if (graph == NULL || gvLayout(gvc, graph, "dot") != 0) {
+    agseterr(said);
+    fputs("flat edges of rank 1: no layout\n", stderr);
+    return 1;
+  }
+  agseterr(said);
+  Agnode_t *const n0 = agnode(graph, "n0", 0);
+  Agnode_t *const n2 = agnode(graph, "n2", 0);
+  Agnode_t *const n4 = agnode(graph, "n4", 0);
+  int bad = ND_rank(n0) != 1 || ND_rank(n2) != 1 || ND_rank(n4) != 0;
+  if (bad) {
+    fputs("flat edges of rank 1: the nodes are in other ranks\n", stderr);
+  }
+  const double top = ND_coord(n4).y;
+  const double bottom = ND_coord(n0).y;
+  for (Agedge_t *e = agfstout(graph, n0); e != NULL && !bad;
+       e = agnxtout(graph, e)) {
+    if (aghead(e) != n2) {
+      continue;
+    }
+    if (ED_spl(e) == NULL) {
+      fputs("flat edges of rank 1: an edge between the two is not drawn\n",
+            stderr);
+      bad = 1;
+      break;
+    }
+    for (size_t k = 0; k < ED_spl(e)->size && !bad; k++) {
+      const bezier *const piece = &ED_spl(e)->list[k];
+      for (size_t i = 0; i < piece->size; i++) {
+        if (!(piece->list[i].y <= top && piece->list[i].y >= bottom)) {
+          fprintf(stderr,
+                  "flat edges of rank 1: a point at %g, outside %g to %g\n",
+                  piece->list[i].y, bottom, top);
+          bad = 1;
+          break;
+        }
+      }
+    }
+  }
+  gvFreeLayout(gvc, graph);
+  agclose(graph);
+  return bad;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5277,7 +5334,8 @@ int main(void) {
       ortho_makes_no_maze_past_memory(gvc) != 0 ||
       concentrate_takes_the_same_arrowhead(gvc) != 0 ||
       edge_turned_round_at_a_min_rank_freed(gvc) != 0 ||
-      hier_short_edge_drawn_in_proportion(gvc) != 0) {
+      hier_short_edge_drawn_in_proportion(gvc) != 0 ||
+      flat_edges_of_rank_one_fit_below_rank_zero(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

@@ -2234,6 +2234,19 @@ edit "${gv}/lib/neatogen/constrained_majorization.c" \
   's/^	Dij = compute_apsp_packed(graph, n);$/	{ extern int packcloser_whole_len_floor; packcloser_whole_len_floor = 1; Dij = compute_apsp_packed(graph, n); packcloser_whole_len_floor = 0; }/' \
   '^	{ extern int packcloser_whole_len_floor; packcloser_whole_len_floor = 1; Dij = compute_apsp_packed(graph, n); packcloser_whole_len_floor = 0; }$' "the distances mode=hier's springs want"
 
+# When an edge has a label dot doubles the ranks, and make_flat_edge
+# (lib/dotgen/dotsplines.c), which fits several edges between two nodes of
+# one rank into the room up to the rank above, takes that rank as the one
+# two up. A node can still stand in rank 1: n1 below, by a minlen of 0 and
+# a cluster. The rank two above rank 1 is before the first, and the room was
+# computed from what lay in memory before the ranks (upstream exits 139); on
+# the graph of the smoke check the edges could then not be routed, and three
+# of them were left out of the drawing.
+# From rank 1 the rank above is rank 0.
+edit "${gv}/lib/dotgen/dotsplines.c" \
+  's/^      prevr = GD_rank(g) + (r - 2);$/      prevr = GD_rank(g) + (r > 1 ? r - 2 : r - 1);/' \
+  '^      prevr = GD_rank(g) + (r > 1 ? r - 2 : r - 1);$' "make_flat_edge's rank above"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
