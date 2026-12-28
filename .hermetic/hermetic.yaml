@@ -32,6 +32,6 @@ packages:
   # Every other tool limen requires comes from the import, at the versions
   # this limen pins: a limen bump changes that file, never this list
   # (book/tooling.md).
-  - name: ziglang/zig@0.15.2
+  - name: ziglang/zig@0.17.1
   - name: bytecodealliance/wasmtime@v52.0.1
   - import: ../.limen/hermetic.yaml

@@ -338,13 +338,16 @@ _fetch-file name:
     # verifies any more is told from the others by its time.
     touch "${archive}"
 
-# The zig target of a platform: musl on linux (static), the GNU ABI on windows.
+# The zig target of a platform: musl on linux (static), the GNU ABI on windows,
+# and on macOS the oldest system dot runs on, named: left out, it is whatever
+# the pinned zig defaults to, and moves with a zig bump (native/smoke.sh reads
+# it back).
 _zig-target platform:
     #!/usr/bin/env bash
     case "{{ platform }}" in
         linux-amd64) echo x86_64-linux-musl ;;
         linux-arm64) echo aarch64-linux-musl ;;
-        darwin-arm64) echo aarch64-macos ;;
+        darwin-arm64) echo aarch64-macos.13.0 ;;
         windows-amd64) echo x86_64-windows-gnu ;;
         windows-arm64) echo aarch64-windows-gnu ;;
         *) echo "unknown platform {{ platform }} (one of {{ platforms }})" >&2; exit 1 ;;
