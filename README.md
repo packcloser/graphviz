@@ -4,7 +4,7 @@
 pins, with [expat](https://github.com/libexpat/libexpat) for HTML-like labels:
 
 - **`dot`**, the native program, for linux and windows on amd64 and arm64 and for darwin on
-  arm64. The sources are compiled as they ship, unpatched: this dot is the reference other
+  arm64 (macOS 13 and later). The sources are compiled as they ship, unpatched: this dot is the reference other
   repositories hold their own output to.
 - **`libgraphviz.a`**, Graphviz and expat as one static library for `wasm32-wasip1`, with its
   headers, for a program that links its own code against Graphviz and runs it as a WebAssembly

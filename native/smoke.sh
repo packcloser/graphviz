@@ -70,3 +70,15 @@ if [ "${nodes}" != 5 ] || [ "$(tail -n 1 got.plain)" != stop ]; then
   exit 1
 fi
 echo "dot -Tplain: 5 nodes laid out"
+
+# On macOS a program records the oldest system it runs on. The build names it
+# (.justfile, _zig-target); a build that does not takes zig's default, which a
+# zig bump moved from 13.0 to 15.0.
+if [ "$(uname -s)" = Darwin ]; then
+  minos=$(otool -l "${dot}" | awk '$1 == "minos" { print $2; exit }')
+  if [ "${minos}" != 13.0 ]; then
+    echo "dot: built for macOS ${minos:-of no version} and later, expected 13.0" >&2
+    exit 1
+  fi
+  echo "dot: runs on macOS 13.0 and later"
+fi
