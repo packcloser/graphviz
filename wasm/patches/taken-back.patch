@@ -1,0 +1,135 @@
+--- lib/dotgen/dotinit.c
++++ lib/dotgen/dotinit.c
+@@ -331,9 +331,108 @@
+ 		ED_head_label(e) = NULL;
+ 		free_label(ED_tail_label(e));
+ 		ED_tail_label(e) = NULL;
++	    }
++	}
++    }
++}
++
++/* packcloser: what a layout takes out of the subgraphs of the graph it is
++ * given, kept on the root to be put back when the layout is freed. By
++ * identifier, not by pointer: the caller may delete a node or an edge
++ * between the layout and its release. */
++typedef struct {
++    IDTYPE tail, head, id;
++} taken_edge_t;
++
++typedef struct {
++    Agraph_t *sub;
++    IDTYPE sub_id, node;
++    taken_edge_t *edges;
++    size_t n_edges;
++} taken_t;
++
++typedef struct {
++    Agrec_t h;
++    taken_t *list;
++    size_t n;
++} taken_rec_t;
++
++static void note_taken(taken_rec_t *r, Agraph_t *s, Agnode_t *n)
++{
++    if (!agsubnode(s, n, 0))
++	return;
++    for (Agraph_t *c = agfstsubg(s); c; c = agnxtsubg(c))
++	note_taken(r, c, n);
++    taken_t t = {.sub = s, .sub_id = AGID(s), .node = AGID(n)};
++    for (Agedge_t *e = agfstedge(s, n); e; e = agnxtedge(s, e, n)) {
++	t.edges = gv_recalloc(t.edges, t.n_edges, t.n_edges + 1, sizeof(taken_edge_t));
++	t.edges[t.n_edges++] = (taken_edge_t){AGID(agtail(e)), AGID(aghead(e)), AGID(e)};
++    }
++    r->list = gv_recalloc(r->list, r->n, r->n + 1, sizeof(taken_t));
++    r->list[r->n++] = t;
++}
++
++/* Takes n out of s and the subgraphs under it, as agdelete does. */
++void dot_take_out(graph_t *s, node_t *n)
++{
++    Agraph_t *const root = agroot(s);
++    taken_rec_t *r = (taken_rec_t *)aggetrec(root, "packcloser_taken", 0);
++    if (!r)
++	r = agbindrec(root, "packcloser_taken", sizeof(taken_rec_t), false);
++    note_taken(r, s, n);
++    agdelete(s, n);
++}
++
++static bool has_subgraph(Agraph_t *g, const Agraph_t *s)
++{
++    if (g == s)
++	return true;
++    for (Agraph_t *c = agfstsubg(g); c; c = agnxtsubg(c))
++	if (has_subgraph(c, s))
++	    return true;
++    return false;
++}
++
++/* Forgets what was taken out of g and the subgraphs under it: a component of
++ * a packed graph is deleted with the layout, and nothing is put back in it. */
++static void forget_taken(Agraph_t *g)
++{
++    taken_rec_t *const r = (taken_rec_t *)aggetrec(agroot(g), "packcloser_taken", 0);
++    if (!r)
++	return;
++    size_t kept = 0;
++    for (size_t i = 0; i < r->n; i++) {
++	if (has_subgraph(g, r->list[i].sub))
++	    free(r->list[i].edges);
++	else
++	    r->list[kept++] = r->list[i];
++    }
++    r->n = kept;
++}
++
++static void put_back_taken(Agraph_t *g)
++{
++    Agraph_t *const root = agroot(g);
++    taken_rec_t *const r = (taken_rec_t *)aggetrec(root, "packcloser_taken", 0);
++    if (!r)
++	return;
++    for (size_t i = 0; i < r->n; i++) {
++	taken_t *const t = &r->list[i];
++	Agnode_t *const n = agidnode(root, t->node, 0);
++	if (n && has_subgraph(root, t->sub) && AGID(t->sub) == t->sub_id) {
++	    agsubnode(t->sub, n, 1);
++	    for (size_t j = 0; j < t->n_edges; j++) {
++		Agnode_t *const tail = agidnode(root, t->edges[j].tail, 0);
++		Agnode_t *const head = agidnode(root, t->edges[j].head, 0);
++		Agedge_t *const e = tail && head ? agidedge(root, tail, head, t->edges[j].id, 0) : NULL;
++		if (e)
++		    agsubedge(t->sub, e, 1);
+ 	    }
+ 	}
++	free(t->edges);
+     }
++    free(r->list);
++    agdelrec(root, "packcloser_taken");
+ }
+ 
+ /* delete the layout (but retain the underlying graph) */
+@@ -342,6 +441,7 @@
+     node_t *n;
+     edge_t *e;
+ 
++    put_back_taken(g);
+     extern void dot_free_merged(graph_t *g); dot_free_merged(g); free_kept(g); free_virtual_node_list(GD_nlist(g));
+     for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
+ 	/* packcloser: a failed layout of a packed graph leaves the components it did not reach unprepared */
+@@ -372,6 +472,7 @@
+ 		free_virtual_node_list(GD_nlist(ccs[i]));
+ 	    dot_cleanup_graph(ccs[i]);
+ 	}
++	forget_taken(ccs[i]);
+ 	agdelete(g, ccs[i]);
+     }
+     free(ccs);
+@@ -651,6 +752,7 @@
+ 
+ 	for (size_t i = 0; i < ncc; i++) { extern void dot_free_merged(graph_t *g); dot_free_merged(ccs[i]);
+ 	    dot_cleanup_graph(ccs[i]);
++	    forget_taken(ccs[i]);
+ 	    agdelete(g, ccs[i]);
+ 	}
+ 	free(ccs);

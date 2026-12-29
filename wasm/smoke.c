@@ -5284,6 +5284,72 @@ static int xlabel_beside_a_label_with_no_width(GVC_t *gvc) {
   return 0;
 }
 
+/* A node in a rank set and in a cluster, and a node in two clusters: dot
+ * takes each out of a cluster for the layout, and as Graphviz has it the
+ * node stays out, so that a second layout is of another graph. The first
+ * graph is one dot gives up on, and gave up on only once. */
+static int a_layout_gives_back_what_it_took_from_a_cluster(GVC_t *gvc) {
+  static const struct {
+    const char *text, *cluster;
+    int laid_out;
+  } graphs[] = {
+      {"digraph P3191 { ordering=out; concentrate=true; subgraph cluster_1 {"
+       " label=\"C1\"; n4; n1; n2 -> n0 [label=\"L1\", tailport=s,"
+       " headport=s]; subgraph cluster_2 { n3; n3 -> n2; } } { rank=source;"
+       " n2; n1; } { rank=same; n0; n4; } { n3; } n0 -> n0 [label=\"L3\","
+       " weight=2]; n3 -> n2; n2 -> n1 [tailport=s]; n0 -> n1; }",
+       "cluster_1", 0},
+      {"digraph { subgraph cluster_a { a; b; c; a -> b; b -> c; subgraph"
+       " cluster_in { a; b; a -> b } } { rank=same; a; x } x -> c }",
+       "cluster_a", 1},
+      {"digraph { subgraph cluster_a { a; b; a -> b } subgraph cluster_b {"
+       " b; c; b -> c; c -> b } a -> c }",
+       "cluster_b", 1},
+  };
+  for (size_t i = 0; i < sizeof(graphs) / sizeof(graphs[0]); i++) {
+    Agraph_t *graph = agmemread(graphs[i].text);
+    Agraph_t *cluster =
+        graph == NULL ? NULL : agsubg(graph, (char *)graphs[i].cluster, 0);
+    if (cluster == NULL) {
+      fprintf(stderr, "given back to a cluster: graph %zu is not read\n", i);
+      return 1;
+    }
+    const int nodes = agnnodes(cluster);
+    int edges = 0;
+    char *first = NULL;
+    for (int round = 0; round < 3; round++) {
+      char *data = NULL;
+      size_t length = 0;
+      const int laid_out = gvLayout(gvc, graph, "dot") == 0;
+      if (laid_out != graphs[i].laid_out ||
+          (laid_out &&
+           gvRenderData(gvc, graph, "plain", &data, &length) != 0)) {
+        fprintf(stderr, "given back to a cluster: layout %d of graph %zu %s\n",
+                round, i, laid_out ? "is made" : "is not made");
+        return 1;
+      }
+      gvFreeLayout(gvc, graph);
+      if (round == 0) {
+        edges = agnedges(cluster);
+        first = data;
+        data = NULL;
+      }
+      if (agnnodes(cluster) != nodes || agnedges(cluster) != edges ||
+          (data != NULL && strcmp(data, first) != 0)) {
+        fprintf(stderr, "given back to a cluster: layout %d of graph %zu is"
+                        " of another graph\n",
+                round, i);
+        return 1;
+      }
+      gvFreeRenderData(data);
+    }
+    gvFreeRenderData(first);
+    agclose(graph);
+  }
+  agreseterrors();
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5409,7 +5475,8 @@ int main(void) {
       hier_short_edge_drawn_in_proportion(gvc) != 0 ||
       flat_edges_of_rank_one_fit_below_rank_zero(gvc) != 0 ||
       ordering_edges_of_a_failed_layout_freed(gvc) != 0 ||
-      xlabel_beside_a_label_with_no_width(gvc) != 0) {
+      xlabel_beside_a_label_with_no_width(gvc) != 0 ||
+      a_layout_gives_back_what_it_took_from_a_cluster(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

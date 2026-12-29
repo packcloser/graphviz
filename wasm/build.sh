@@ -2272,6 +2272,26 @@ edit "${gv}/lib/label/xlabels.c" \
   's/^  assert(objp1->sz.x == 0 \&\& objp1->sz.y == 0);$/  (void)objp1->sz;/' \
   '^  (void)objp1->sz;$' "lblenclosing's assertion"
 
+# A node in a rank set and in a cluster is taken out of the cluster for the
+# layout (mark_clusters, lib/dotgen/cluster.c), and so is a node of two
+# clusters out of the second (node_induce, lib/dotgen/rank.c): out of the
+# subgraph of the graph dot was given, with its edges there, for good. The
+# same graph laid out again was then another graph: one whose first layout
+# fails, as upstream's does, was drawn by the second. What a layout takes out
+# is kept on the root and put back when the layout is freed (dot_cleanup),
+# so every layout of a graph is its first.
+# Applied to dotinit.c as the fixes above left it.
+apply taken-back.patch "${gv}/lib/dotgen/dotinit.c" ff6fe0f5f9e8f05eadd8747f837744358e7e4dd4b50b95b1b9079a5e4c1377e4 \
+  'packcloser: what a layout takes out of the subgraphs'
+edit "${gv}/lib/dotgen/cluster.c" \
+  's/^        agdelete(clust, n);$/        { extern void dot_take_out(graph_t *s, node_t *n); dot_take_out(clust, n); }/' \
+  '^        { extern void dot_take_out(graph_t \*s, node_t \*n); dot_take_out(clust, n); }$' \
+  "mark_clusters' node taken out"
+edit "${gv}/lib/dotgen/rank.c" \
+  's/^      agdelete(g, n);$/      { extern void dot_take_out(graph_t *s, node_t *n); dot_take_out(g, n); }/' \
+  '^      { extern void dot_take_out(graph_t \*s, node_t \*n); dot_take_out(g, n); }$' \
+  "node_induce's nodes taken out" 2
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
