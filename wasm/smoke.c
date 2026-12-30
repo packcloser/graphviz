@@ -5423,6 +5423,86 @@ static int nodes_that_fill_ranks_leave_the_root(GVC_t *gvc) {
   return 0;
 }
 
+/* Two clusters of one root, each laid out by itself: as Graphviz has it the
+ * one with an edge label leaves its note on the root, and the other is then
+ * spaced as if it had edge labels too. */
+static int a_subgraph_is_laid_out_whatever_was_before(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph G { subgraph cluster_A { a0 -> a1; a0 -> a2; } subgraph"
+      " cluster_B { b0 -> b1 [label=\"L\"]; } }");
+  Agraph_t *plain = graph == NULL ? NULL : agsubg(graph, "cluster_A", 0);
+  Agraph_t *labelled = graph == NULL ? NULL : agsubg(graph, "cluster_B", 0);
+  if (plain == NULL || labelled == NULL) {
+    fputs("a subgraph after another: no graph read\n", stderr);
+    return 1;
+  }
+  char *first = NULL;
+  for (int round = 0; round < 2; round++) {
+    char *data = NULL;
+    size_t length = 0;
+    if (gvLayout(gvc, plain, "dot") != 0 ||
+        gvRenderData(gvc, plain, "plain", &data, &length) != 0) {
+      fprintf(stderr, "a subgraph after another: layout %d is not made\n",
+              round);
+      return 1;
+    }
+    gvFreeLayout(gvc, plain);
+    if (round == 0) {
+      first = data;
+      if (gvLayout(gvc, labelled, "dot") != 0) {
+        fputs("a subgraph after another: the other is not laid out\n", stderr);
+        return 1;
+      }
+      gvFreeLayout(gvc, labelled);
+    } else if (strcmp(data, first) != 0) {
+      fputs("a subgraph after another: its drawing is not the first\n",
+            stderr);
+      return 1;
+    } else {
+      gvFreeRenderData(data);
+    }
+  }
+  gvFreeRenderData(first);
+  agclose(graph);
+
+  /* And the root after a subgraph: its record is the one the subgraph's
+   * layout left. The label is taken off before the root is laid out, once
+   * after the cluster's layout and once with no layout before. */
+  char *drawn[2] = {NULL, NULL};
+  for (int after = 0; after < 2; after++) {
+    Agraph_t *whole = agmemread(
+        "digraph G { subgraph cluster_A { subgraph x { a0; } a0 -> a1"
+        " [label=\"L\"]; a0 -> a2; } }");
+    Agraph_t *inside = whole == NULL ? NULL : agsubg(whole, "cluster_A", 0);
+    Agedge_t *edge = inside == NULL ? NULL
+                                    : agedge(whole, agnode(whole, "a0", 0),
+                                             agnode(whole, "a1", 0), NULL, 0);
+    size_t length = 0;
+    if (edge == NULL || (after && gvLayout(gvc, inside, "dot") != 0)) {
+      fputs("the root after a subgraph: nothing to lay out\n", stderr);
+      return 1;
+    }
+    if (after)
+      gvFreeLayout(gvc, inside);
+    if (agset(edge, "label", "") != 0 || gvLayout(gvc, whole, "dot") != 0 ||
+        gvRenderData(gvc, whole, "plain", &drawn[after], &length) != 0) {
+      fputs("the root after a subgraph: the root is not laid out\n", stderr);
+      return 1;
+    }
+    gvFreeLayout(gvc, whole);
+    agclose(whole);
+  }
+  if (strcmp(drawn[0], drawn[1]) != 0) {
+    fputs("the root after a subgraph: its drawing is not the one it has with"
+          " no layout before\n",
+          stderr);
+    return 1;
+  }
+  gvFreeRenderData(drawn[0]);
+  gvFreeRenderData(drawn[1]);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5551,7 +5631,8 @@ int main(void) {
       xlabel_beside_a_label_with_no_width(gvc) != 0 ||
       a_layout_gives_back_what_it_took_from_a_cluster(gvc) != 0 ||
       a_layout_not_freed_is_freed_by_the_next(gvc) != 0 ||
-      nodes_that_fill_ranks_leave_the_root(gvc) != 0) {
+      nodes_that_fill_ranks_leave_the_root(gvc) != 0 ||
+      a_subgraph_is_laid_out_whatever_was_before(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
