@@ -2303,6 +2303,19 @@ edit "${gv}/lib/gvc/gvlayout.c" \
   '^    int rc; if (aggetrec(g, "packcloser_laid_out", 0)) gvFreeLayout(gvc, g); gvusershape_layout_begins();' \
   "gvLayoutJobs' start"
 
+# The nodes dot fills a cluster's empty ranks with under newrank are made in
+# the graph it is given, and so in that graph's root. removeFill and
+# dot_cleanup (above) deleted them from the graph given: when that is a
+# subgraph, each layout left them in the root, one or more nodes with no name
+# that the caller never made, laid out and written with the root from then
+# on. They are deleted from the root, which takes them out of every subgraph.
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/^	agdelnode(g, n);$/	agdelnode(agroot(g), n);/' \
+  '^	agdelnode(agroot(g), n);$' "removeFill's deletion"
+edit "${gv}/lib/dotgen/dotinit.c" \
+  's/if (aggetrec(v, "dot_fill", 0)) agdelnode(g, v);/if (aggetrec(v, "dot_fill", 0)) agdelnode(agroot(g), v);/' \
+  'if (aggetrec(v, "dot_fill", 0)) agdelnode(agroot(g), v);' "dot_cleanup's deletion of the nodes that fill ranks"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
