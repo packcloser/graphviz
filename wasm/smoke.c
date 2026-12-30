@@ -5503,6 +5503,106 @@ static int a_subgraph_is_laid_out_whatever_was_before(GVC_t *gvc) {
   return 0;
 }
 
+// A node deleted between a layout and its release is not read by the
+// release, and a node the caller took out of a cluster in between is not put
+// back in it with the edge of a node the layout had taken out.
+static int a_layout_is_released_after_the_graph_changed(GVC_t *gvc) {
+  static const char text[] =
+      "digraph G264 { subgraph cluster_1 { n2; n3; n2 -> n3; subgraph"
+      " cluster_11 { n2; n1; n1 -> n2 [label=\"L\"]; { rank=same; n1; n2; } }"
+      " } { rank=sink; n1; n0; n3; } n3 -> n2 [label=\"L\"]; n3 -> n3"
+      " [tailport=s]; n3 -> n1 [constraint=false]; n0 -> n1; n3 -> n3"
+      " [weight=3]; n3 -> n3 [tailport=s]; n0 -> n0; n2 -> n3; }";
+  for (int gone = 0; gone < 4; gone++) {
+    Agraph_t *graph = agmemread(text);
+    if (graph == NULL || gvLayout(gvc, graph, "dot") != 0) {
+      fputs("released after a deletion: no layout\n", stderr);
+      return 1;
+    }
+    Agnode_t *node = agfstnode(graph);
+    for (int i = 0; i < gone; i++) {
+      node = agnxtnode(graph, node);
+    }
+    agdelnode(graph, node);
+    gvFreeLayout(gvc, graph);
+    if (agnnodes(graph) != 3 || gvLayout(gvc, graph, "dot") != 0) {
+      fprintf(stderr, "released after a deletion: node %d, no layout after\n",
+              gone);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  // A layout given up: the same, with the node deleted and with all of them.
+  static const char given_up[] =
+      "digraph G { concentrate=true; { rank=same; n1; } n0 -> n4; subgraph"
+      " cluster_3 { n2; n0 -> n1; n0; label=\"C3\"; n1; } n2 -> n3; n0 -> n4;"
+      " subgraph cluster_4 { n2; n3 -> n5 [label=\"L0\"]; n0; n0 -> n1; n1;"
+      " subgraph cluster_5 { label=\"C5\"; n0; n2; subgraph cluster_6 { n0;"
+      " n0 -> n0; n0 -> n0; } } n3; } subgraph cluster_1 { n3; n1; subgraph"
+      " s2 { n5; n5 -> n5 [label=\"L6\"]; } n5; } { rank=min; n2; n5; } }";
+  for (int all = 0; all < 2; all++) {
+    Agraph_t *failed = agmemread(given_up);
+    if (failed == NULL || gvLayout(gvc, failed, "dot") == 0) {
+      fputs("released after a deletion: the layout to give up is made\n",
+            stderr);
+      return 1;
+    }
+    if (all) {
+      for (Agnode_t *next, *node = agfstnode(failed); node; node = next) {
+        next = agnxtnode(failed, node);
+        agdelnode(failed, node);
+      }
+    } else {
+      agdelnode(failed, agnode(failed, "n4", 0));
+    }
+    gvFreeLayout(gvc, failed);
+    agclose(failed);
+  }
+  agreseterrors();
+  // A node the caller took out of a cluster stays out of it, though the
+  // layout had taken it out of a cluster inside that one.
+  Agraph_t *nested =
+      agmemread("digraph G { n1 -> n0; subgraph cluster_2 { n0; subgraph"
+                " cluster_3 { n0; { rank=same; n0; } subgraph cluster_4 { n0;"
+                " } } } }");
+  Agraph_t *holder = nested == NULL ? NULL : agsubg(nested, "cluster_2", 0);
+  Agraph_t *outer = holder == NULL ? NULL : agsubg(holder, "cluster_3", 0);
+  if (outer == NULL || gvLayout(gvc, nested, "dot") != 0) {
+    fputs("released after a deletion: no layout of the nested clusters\n",
+          stderr);
+    return 1;
+  }
+  agdelnode(outer, agnode(nested, "n0", 0));
+  gvFreeLayout(gvc, nested);
+  if (agnode(outer, "n0", 0) != NULL ||
+      agnode(holder, "n0", 0) == NULL) {
+    fputs("released after a deletion: n0 is back in cluster_3\n", stderr);
+    return 1;
+  }
+  agclose(nested);
+  Agraph_t *graph =
+      agmemread("digraph { subgraph cluster_a { a; b; a -> b } subgraph"
+                " cluster_b { b; c; b -> c; c -> b } a -> c }");
+  Agraph_t *cluster = graph == NULL ? NULL : agsubg(graph, "cluster_b", 0);
+  if (cluster == NULL || gvLayout(gvc, graph, "dot") != 0) {
+    fputs("released after a deletion: no layout of the clusters\n", stderr);
+    return 1;
+  }
+  agdelnode(cluster, agnode(graph, "c", 0));
+  gvFreeLayout(gvc, graph);
+  if (agnode(cluster, "b", 0) == NULL || agnode(cluster, "c", 0) != NULL ||
+      agnedges(cluster) != 0 || agnnodes(graph) != 3 || agnedges(graph) != 4) {
+    fprintf(stderr,
+            "released after a deletion: the cluster has %d nodes and %d"
+            " edges, not b alone\n",
+            agnnodes(cluster), agnedges(cluster));
+    return 1;
+  }
+  agclose(graph);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5632,7 +5732,8 @@ int main(void) {
       a_layout_gives_back_what_it_took_from_a_cluster(gvc) != 0 ||
       a_layout_not_freed_is_freed_by_the_next(gvc) != 0 ||
       nodes_that_fill_ranks_leave_the_root(gvc) != 0 ||
-      a_subgraph_is_laid_out_whatever_was_before(gvc) != 0) {
+      a_subgraph_is_laid_out_whatever_was_before(gvc) != 0 ||
+      a_layout_is_released_after_the_graph_changed(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
