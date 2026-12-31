@@ -2364,6 +2364,19 @@ apply release-made.patch "${gv}/lib/dotgen/dotinit.c" ae3dccf4532d5abc784dd42264
 apply taken-marked.patch "${gv}/lib/dotgen/dotinit.c" b714bd7f123fa221c35025f7f731b6c28df59b053e02a3f3d20ae38bd5de8aa7 \
   'Each node and edge taken out carries a record'
 
+# A node's sequence number orders it in each graph that has it, and orders
+# its edges in the sets of the nodes at their other end (agedgeseqcmpf,
+# lib/cgraph/edge.c). agnodebefore (lib/cgraph/node.c) gives the nodes it
+# moves new numbers and moved them in the sets of nodes alone: their edges
+# stayed where the old numbers had put them, an edge was then not found, and
+# agclose or agdeledge asserted (del, lib/cgraph/edge.c). Each graph that has
+# a node lets go of its edges before its number changes and takes them back
+# after. Applied to edge.c and node.c as the fixes above left them.
+apply nodebefore-edge.patch "${gv}/lib/cgraph/edge.c" 5cb71c1bdce78269784774c5c15bf805e1e78c20b7e7324cea05f1e9b47fa82f \
+  'packcloser: for agnodebefore'
+apply nodebefore-node.patch "${gv}/lib/cgraph/node.c" 3d08a3ba82cd7a7ceeea012329bec4885c0f7339bf35e2754ff3d17f0afc6fdf \
+  "packcloser: a node's sequence number orders it"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
