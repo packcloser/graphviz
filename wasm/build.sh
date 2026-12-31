@@ -2350,6 +2350,20 @@ edit "${gv}/lib/gvc/gvlayout.c" \
 apply release-made.patch "${gv}/lib/dotgen/dotinit.c" ae3dccf4532d5abc784dd42264843f408436738ed55b583fe756ecf7a9291e01 \
   'packcloser: the nodes and edges dot made for a layout name'
 
+# What a layout took out of a cluster was found again by identifier when the
+# layout is released (put_back_taken, above). The identifier is the name's:
+# a node the caller deleted and made again under its name in between can
+# have the one the first had, and was then put in the cluster, and a node
+# given a new name (agrelabel_node) has another, and was left out. Each node
+# and edge taken out now carries a record with a number of its own, which
+# goes when it is deleted and stays through a new name or a new place among
+# the nodes (agnodebefore), and the release looks for those. A subgraph is
+# told from one made again at its address by its sequence number, which is
+# written when it is made and at no other time.
+# Applied to dotinit.c as release-made.patch left it.
+apply taken-marked.patch "${gv}/lib/dotgen/dotinit.c" b714bd7f123fa221c35025f7f731b6c28df59b053e02a3f3d20ae38bd5de8aa7 \
+  'Each node and edge taken out carries a record'
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

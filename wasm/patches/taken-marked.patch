@@ -1,0 +1,147 @@
+--- lib/dotgen/dotinit.c
++++ lib/dotgen/dotinit.c
+@@ -337,36 +337,58 @@
+ }
+ 
+ /* packcloser: what a layout takes out of the subgraphs of the graph it is
+- * given, kept on the root to be put back when the layout is freed. By
+- * identifier, not by pointer: the caller may delete a node or an edge
+- * between the layout and its release. */
++ * given, kept on the root to be put back when the layout is freed. Not by
++ * pointer: the caller may delete a node or an edge between the layout and
++ * its release. Nor by identifier, which is the name's: a node made again
++ * under its name can have the one the first had, and a node given a new name
++ * has another. Each node and edge taken out carries a record with a number
++ * of its own, which goes when it is deleted and stays through a new name or
++ * a new place among the nodes. */
+ typedef struct {
+-    IDTYPE tail, head, id;
+-} taken_edge_t;
++    Agrec_t h;
++    size_t mark;
++} taken_mark_t;
+ 
+ typedef struct {
+     Agraph_t *sub;
+-    IDTYPE sub_id, node;
+-    taken_edge_t *edges;
++    IDTYPE sub_id;
++    uint64_t sub_seq;
++    size_t node;
++    size_t *edges;
+     size_t n_edges;
+ } taken_t;
+ 
++/* Stays on the root once made: marks counts up for as long as the graph
++ * lives, so that a number left on a node by a layout given up is never
++ * given again. first is the last number given before the list was begun. */
+ typedef struct {
+     Agrec_t h;
+     taken_t *list;
+     size_t n;
++    size_t marks, first;
+ } taken_rec_t;
+ 
++static size_t taken_mark(taken_rec_t *r, void *obj)
++{
++    taken_mark_t *m = (taken_mark_t *)aggetrec(obj, "packcloser_taken_mark", 0);
++    if (!m || m->mark <= r->first) {
++	if (!m)
++	    m = agbindrec(obj, "packcloser_taken_mark", sizeof(taken_mark_t), false);
++	m->mark = ++r->marks;
++    }
++    return m->mark;
++}
++
+ static void note_taken(taken_rec_t *r, Agraph_t *s, Agnode_t *n)
+ {
+     if (!agsubnode(s, n, 0))
+ 	return;
+     for (Agraph_t *c = agfstsubg(s); c; c = agnxtsubg(c))
+ 	note_taken(r, c, n);
+-    taken_t t = {.sub = s, .sub_id = AGID(s), .node = AGID(n)};
++    taken_t t = {.sub = s, .sub_id = AGID(s), .sub_seq = AGSEQ(s), .node = taken_mark(r, n)};
+     for (Agedge_t *e = agfstedge(s, n); e; e = agnxtedge(s, e, n)) {
+-	t.edges = gv_recalloc(t.edges, t.n_edges, t.n_edges + 1, sizeof(taken_edge_t));
+-	t.edges[t.n_edges++] = (taken_edge_t){AGID(agtail(e)), AGID(aghead(e)), AGID(e)};
++	t.edges = gv_recalloc(t.edges, t.n_edges, t.n_edges + 1, sizeof(size_t));
++	t.edges[t.n_edges++] = taken_mark(r, AGMKOUT(e));
+     }
+     r->list = gv_recalloc(r->list, r->n, r->n + 1, sizeof(taken_t));
+     r->list[r->n++] = t;
+@@ -410,12 +432,33 @@
+     r->n = kept;
+ }
+ 
++/* The node or edge that carries each number of the list, by number less
++ * first; every record found is taken off, one an earlier list left too. */
++static void *taken_found(taken_rec_t *r, void **found, void *obj)
++{
++    taken_mark_t *const m = (taken_mark_t *)aggetrec(obj, "packcloser_taken_mark", 0);
++    if (m) {
++	if (m->mark > r->first)
++	    found[m->mark - r->first - 1] = obj;
++	agdelrec(obj, "packcloser_taken_mark");
++    }
++    return obj;
++}
++
+ static void put_back_taken(Agraph_t *g)
+ {
+     Agraph_t *const root = agroot(g);
+     taken_rec_t *const r = (taken_rec_t *)aggetrec(root, "packcloser_taken", 0);
+-    if (!r)
++    /* A list a packed layout emptied (forget_taken) is still freed, and the
++     * numbers it gave taken off. */
++    if (!r || !r->list)
+ 	return;
++    void **const found = gv_calloc(r->marks - r->first, sizeof(void *));
++    for (Agnode_t *n = agfstnode(root); n; n = agnxtnode(root, n)) {
++	taken_found(r, found, n);
++	for (Agedge_t *e = agfstout(root, n); e; e = agnxtout(root, e))
++	    taken_found(r, found, e);
++    }
+     /* The nodes first, each where the subgraph above still has it, from the
+      * top down: putting a node in a subgraph puts it in every one above,
+      * and one the caller took it out of since is left without it. Then an
+@@ -425,30 +468,28 @@
+ 	more = false;
+ 	for (size_t i = 0; i < r->n; i++) {
+ 	    taken_t *const t = &r->list[i];
+-	    Agnode_t *const n = back[i] ? NULL : agidnode(root, t->node, 0);
+-	    if (n && has_subgraph(root, t->sub) && AGID(t->sub) == t->sub_id && agparent(t->sub) && agsubnode(agparent(t->sub), n, 0)) {
++	    Agnode_t *const n = back[i] ? NULL : found[t->node - r->first - 1];
++	    if (n && has_subgraph(root, t->sub) && AGID(t->sub) == t->sub_id && AGSEQ(t->sub) == t->sub_seq && agparent(t->sub) && agsubnode(agparent(t->sub), n, 0)) {
+ 		agsubnode(t->sub, n, 1);
+ 		back[i] = more = true;
+ 	    }
+ 	}
+     }
+-    for (size_t i = 0; i < r->n; i++)
+-	if (!back[i])
+-	    r->list[i].sub = NULL;
+-    free(back);
+     for (size_t i = 0; i < r->n; i++) {
+ 	taken_t *const t = &r->list[i];
+-	for (size_t j = 0; t->sub && j < t->n_edges; j++) {
+-	    Agnode_t *const tail = agidnode(t->sub, t->edges[j].tail, 0);
+-	    Agnode_t *const head = agidnode(t->sub, t->edges[j].head, 0);
+-	    Agedge_t *const e = tail && head ? agidedge(root, tail, head, t->edges[j].id, 0) : NULL;
+-	    if (e)
++	for (size_t j = 0; back[i] && j < t->n_edges; j++) {
++	    Agedge_t *const e = found[t->edges[j] - r->first - 1];
++	    if (e && agsubnode(t->sub, agtail(e), 0) && agsubnode(t->sub, aghead(e), 0))
+ 		agsubedge(t->sub, e, 1);
+ 	}
+ 	free(t->edges);
+     }
++    free(back);
++    free(found);
+     free(r->list);
+-    agdelrec(root, "packcloser_taken");
++    r->list = NULL;
++    r->n = 0;
++    r->first = r->marks;
+ }
+ 
+ /* packcloser: the nodes and edges dot made for a layout name the graph's
