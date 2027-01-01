@@ -5391,6 +5391,38 @@ static int a_layout_not_freed_is_freed_by_the_next(GVC_t *gvc) {
   return 0;
 }
 
+/* dot on a subgraph, under newrank: the nodes it fills a cluster's empty
+ * ranks with are made in the root too, and as Graphviz has it they stay
+ * there, one more with each layout. */
+static int nodes_that_fill_ranks_leave_the_root(GVC_t *gvc) {
+  Agraph_t *graph = agmemread(
+      "digraph G { newrank=true; n6 -> n2 [weight=0]; n2 -> n5; subgraph"
+      " cluster_1 { n3; n1; n5 -> n3; subgraph cluster_2 { n1 -> n5; n1 ->"
+      " n1 [constraint=false]; n1; n1 -> n1; label=\"C2\"; subgraph"
+      " cluster_3 { n3 -> n2; n1 -> n1; n1; } } n5; } }");
+  Agraph_t *cluster = graph == NULL ? NULL : agsubg(graph, "cluster_1", 0);
+  if (cluster == NULL) {
+    fputs("nodes that fill ranks: no graph read\n", stderr);
+    return 1;
+  }
+  const int nodes = agnnodes(graph), inside = agnnodes(cluster);
+  for (int round = 0; round < 3; round++) {
+    if (gvLayout(gvc, cluster, "dot") != 0) {
+      fprintf(stderr, "nodes that fill ranks: layout %d is not made\n", round);
+      return 1;
+    }
+    gvFreeLayout(gvc, cluster);
+    if (agnnodes(graph) != nodes || agnnodes(cluster) != inside) {
+      fprintf(stderr, "nodes that fill ranks: %d nodes in the root after"
+                      " layout %d, %d before\n",
+              agnnodes(graph), round, nodes);
+      return 1;
+    }
+  }
+  agclose(graph);
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5518,7 +5550,8 @@ int main(void) {
       ordering_edges_of_a_failed_layout_freed(gvc) != 0 ||
       xlabel_beside_a_label_with_no_width(gvc) != 0 ||
       a_layout_gives_back_what_it_took_from_a_cluster(gvc) != 0 ||
-      a_layout_not_freed_is_freed_by_the_next(gvc) != 0) {
+      a_layout_not_freed_is_freed_by_the_next(gvc) != 0 ||
+      nodes_that_fill_ranks_leave_the_root(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
