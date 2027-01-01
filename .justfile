@@ -347,7 +347,7 @@ _zig-target platform:
     case "{{ platform }}" in
         linux-amd64) echo x86_64-linux-musl ;;
         linux-arm64) echo aarch64-linux-musl ;;
-        darwin-arm64) echo aarch64-macos.13.0 ;;
+        darwin-arm64) echo aarch64-macos.15.0 ;;
         windows-amd64) echo x86_64-windows-gnu ;;
         windows-arm64) echo aarch64-windows-gnu ;;
         *) echo "unknown platform {{ platform }} (one of {{ platforms }})" >&2; exit 1 ;;

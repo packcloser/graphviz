@@ -72,13 +72,14 @@ fi
 echo "dot -Tplain: 5 nodes laid out"
 
 # On macOS a program records the oldest system it runs on. The build names it
-# (.justfile, _zig-target); a build that does not takes zig's default, which a
-# zig bump moved from 13.0 to 15.0.
+# (.justfile, _zig-target): the system CI runs dot on (macos-15), and no
+# older one. A build that does not name it takes zig's default, which moves
+# with a zig bump.
 if [ "$(uname -s)" = Darwin ]; then
   minos=$(otool -l "${dot}" | awk '$1 == "minos" { print $2; exit }')
-  if [ "${minos}" != 13.0 ]; then
-    echo "dot: built for macOS ${minos:-of no version} and later, expected 13.0" >&2
+  if [ "${minos}" != 15.0 ]; then
+    echo "dot: built for macOS ${minos:-of no version} and later, expected 15.0" >&2
     exit 1
   fi
-  echo "dot: runs on macOS 13.0 and later"
+  echo "dot: runs on macOS 15.0 and later"
 fi
