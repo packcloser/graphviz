@@ -2316,6 +2316,24 @@ edit "${gv}/lib/dotgen/dotinit.c" \
   's/if (aggetrec(v, "dot_fill", 0)) agdelnode(g, v);/if (aggetrec(v, "dot_fill", 0)) agdelnode(agroot(g), v);/' \
   'if (aggetrec(v, "dot_fill", 0)) agdelnode(agroot(g), v);' "dot_cleanup's deletion of the nodes that fill ranks"
 
+# What labels a layout has is noted on the root's record whatever graph is
+# laid out (common_init_edge, lib/common/utils.c), and dot reads it there
+# (lib/dotgen/position.c, dotsplines.c). The layout of a subgraph binds the
+# root's record and its release leaves it, so the note stays, with that of
+# every subgraph laid out before: a cluster with no edge label was spaced as
+# one that has them once another, with one, had been laid out, and so was the
+# root when its turn came, which gets that record back. A layout starts with
+# no such note on the graph laid out, nor on its root, unless the root has a
+# layout of its own, whose note it is.
+edit "${gv}/lib/gvc/gvlayout.c" \
+  's/^        GD_gvc(agroot(g)) = gvc;$/& if (!aggetrec(agroot(g), "packcloser_laid_out", 0)) GD_has_labels(agroot(g)) = 0;/' \
+  '^        GD_gvc(agroot(g)) = gvc; if (!aggetrec(agroot(g), "packcloser_laid_out", 0)) GD_has_labels(agroot(g)) = 0;$' \
+  "gvLayoutJobs' record of the root"
+edit "${gv}/lib/gvc/gvlayout.c" \
+  's/^    GD_gvc(g) = gvc;$/& GD_has_labels(g) = 0;/' \
+  '^    GD_gvc(g) = gvc; GD_has_labels(g) = 0;$' \
+  "gvLayoutJobs' record of the graph"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
