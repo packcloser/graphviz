@@ -5603,6 +5603,49 @@ static int a_layout_is_released_after_the_graph_changed(GVC_t *gvc) {
   return 0;
 }
 
+// Between a layout and its release: a node deleted and made again under its
+// name is not put in the cluster the layout took the first one out of, and a
+// node given a new name or a new place among the nodes is.
+static int a_layout_puts_back_the_node_it_took(GVC_t *gvc) {
+  static const char text[] =
+      "digraph { subgraph cluster_a { a; b; a -> b } subgraph cluster_b { b;"
+      " c; b -> c; c -> b } a -> c }";
+  for (int edit = 0; edit < 3; edit++) {
+    Agraph_t *graph = agmemread(text);
+    Agraph_t *cluster = graph == NULL ? NULL : agsubg(graph, "cluster_b", 0);
+    if (cluster == NULL || gvLayout(gvc, graph, "dot") != 0) {
+      fprintf(stderr, "put back: no layout before edit %d\n", edit);
+      return 1;
+    }
+    Agnode_t *b = agnode(graph, "b", 0);
+    int nodes = 2;
+    if (edit == 0) {
+      agdelnode(graph, b);
+      b = agnode(graph, "b", 1);
+      nodes = 1;
+    } else if (edit == 1) {
+      agrelabel_node(b, "z");
+    } else {
+      agnodebefore(agnode(graph, "a", 0), agnode(graph, "c", 0));
+    }
+    gvFreeLayout(gvc, graph);
+    if (agnnodes(cluster) != nodes || agnedges(cluster) != 2 * (nodes - 1) ||
+        (agsubnode(cluster, b, 0) != NULL) != (edit != 0)) {
+      fprintf(stderr,
+              "put back: after edit %d cluster_b has %d nodes and %d edges\n",
+              edit, agnnodes(cluster), agnedges(cluster));
+      return 1;
+    }
+    if (gvLayout(gvc, graph, "dot") != 0) {
+      fprintf(stderr, "put back: no layout after edit %d\n", edit);
+      return 1;
+    }
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5733,7 +5776,8 @@ int main(void) {
       a_layout_not_freed_is_freed_by_the_next(gvc) != 0 ||
       nodes_that_fill_ranks_leave_the_root(gvc) != 0 ||
       a_subgraph_is_laid_out_whatever_was_before(gvc) != 0 ||
-      a_layout_is_released_after_the_graph_changed(gvc) != 0) {
+      a_layout_is_released_after_the_graph_changed(gvc) != 0 ||
+      a_layout_puts_back_the_node_it_took(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));
