@@ -5646,6 +5646,61 @@ static int a_layout_puts_back_the_node_it_took(GVC_t *gvc) {
   return 0;
 }
 
+// A node moved before another keeps its edges where the graph finds them:
+// each is found from both its ends, deleted, and the graph is closed.
+static int a_node_moved_keeps_its_edges(void) {
+  static const char *const texts[] = {
+      "digraph { n0 -> n1; n2 -> n0; n0 -> n0; n0 -> n2; }",
+      "digraph { subgraph s { n0 -> n1; n1 -> n2; n2 -> n2 } n3 -> n0;"
+      " n0 -> n3; n1 -> n3 }",
+  };
+  for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
+    for (int delete = 0; delete < 2; delete++) {
+      Agraph_t *graph = agmemread(texts[i]);
+      if (graph == NULL) {
+        fprintf(stderr, "a node moved: graph %zu is not read\n", i);
+        return 1;
+      }
+      const int edges = agnedges(graph);
+      Agnode_t *first = agfstnode(graph);
+      Agnode_t *last = aglstnode(graph);
+      if (agnodebefore(first, last) != 0 || agfstnode(graph) != last ||
+          agnxtnode(graph, last) != first) {
+        fprintf(stderr, "a node moved: graph %zu, the last is not first\n", i);
+        return 1;
+      }
+      int outs = 0, ins = 0;
+      for (Agnode_t *n = agfstnode(graph); n; n = agnxtnode(graph, n)) {
+        for (Agedge_t *e = agfstout(graph, n); e; e = agnxtout(graph, e)) {
+          outs++;
+        }
+        for (Agedge_t *e = agfstin(graph, n); e; e = agnxtin(graph, e)) {
+          ins++;
+        }
+      }
+      if (outs != edges || ins != edges) {
+        fprintf(stderr, "a node moved: graph %zu, %d edges out and %d in\n",
+                i, outs, ins);
+        return 1;
+      }
+      if (delete) {
+        for (Agnode_t *n = agfstnode(graph); n; n = agnxtnode(graph, n)) {
+          for (Agedge_t *next, *e = agfstout(graph, n); e; e = next) {
+            next = agnxtout(graph, e);
+            agdeledge(graph, e);
+          }
+        }
+        if (agnedges(graph) != 0) {
+          fprintf(stderr, "a node moved: graph %zu keeps edges\n", i);
+          return 1;
+        }
+      }
+      agclose(graph);
+    }
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5777,7 +5832,8 @@ int main(void) {
       nodes_that_fill_ranks_leave_the_root(gvc) != 0 ||
       a_subgraph_is_laid_out_whatever_was_before(gvc) != 0 ||
       a_layout_is_released_after_the_graph_changed(gvc) != 0 ||
-      a_layout_puts_back_the_node_it_took(gvc) != 0) {
+      a_layout_puts_back_the_node_it_took(gvc) != 0 ||
+      a_node_moved_keeps_its_edges() != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

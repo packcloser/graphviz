@@ -1,0 +1,47 @@
+--- lib/cgraph/edge.c
++++ lib/cgraph/edge.c
+@@ -173,6 +173,44 @@
+     else
+       ins(g->e_id, &sn->out_id, AGIN2OUT(e));
+   }
++}
++
++// packcloser: for agnodebefore (lib/cgraph/node.c). In graph g, the edges of
++// n are taken out of the sets that are ordered by n's sequence number: for an
++// edge out of n, the set of edges into its head; for an edge into n, the set
++// of edges out of its tail. A loop is in both of n's own sets, which this
++// walks, so the edges are listed before any is taken. The list is the edges
++// out of n, then those into it; agreseq_put puts them back and frees it.
++Agedge_t **agreseq_take(Agraph_t *g, Agnode_t *n, size_t *n_out,
++                        size_t *n_in) {
++  size_t outs = 0, ins_ = 0;
++  for (Agedge_t *e = agfstout(g, n); e != NULL; e = agnxtout(g, e))
++    outs++;
++  for (Agedge_t *e = agfstin(g, n); e != NULL; e = agnxtin(g, e))
++    ins_++;
++  Agedge_t **const edges = gv_calloc(outs + ins_ + 1, sizeof(Agedge_t *));
++  size_t at = 0;
++  for (Agedge_t *e = agfstout(g, n); e != NULL; e = agnxtout(g, e))
++    edges[at++] = e;
++  for (Agedge_t *e = agfstin(g, n); e != NULL; e = agnxtin(g, e))
++    edges[at++] = e;
++  for (size_t i = 0; i < outs; i++)
++    del(g->e_seq, &agsubrep(g, aghead(edges[i]))->in_seq, AGOUT2IN(edges[i]));
++  for (size_t i = outs; i < at; i++)
++    del(g->e_seq, &agsubrep(g, agtail(edges[i]))->out_seq,
++        AGIN2OUT(edges[i]));
++  *n_out = outs;
++  *n_in = ins_;
++  return edges;
++}
++
++void agreseq_put(Agraph_t *g, Agedge_t **edges, size_t n_out, size_t n_in) {
++  for (size_t i = 0; i < n_out; i++)
++    ins(g->e_seq, &agsubrep(g, aghead(edges[i]))->in_seq, AGOUT2IN(edges[i]));
++  for (size_t i = n_out; i < n_out + n_in; i++)
++    ins(g->e_seq, &agsubrep(g, agtail(edges[i]))->out_seq,
++        AGIN2OUT(edges[i]));
++  free(edges);
+ }
+ 
+ static void installedge(Agraph_t *g, Agedge_t *e) {
