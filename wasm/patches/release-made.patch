@@ -1,0 +1,88 @@
+--- lib/dotgen/dotinit.c
++++ lib/dotgen/dotinit.c
+@@ -416,23 +416,52 @@
+     taken_rec_t *const r = (taken_rec_t *)aggetrec(root, "packcloser_taken", 0);
+     if (!r)
+ 	return;
++    /* The nodes first, each where the subgraph above still has it, from the
++     * top down: putting a node in a subgraph puts it in every one above,
++     * and one the caller took it out of since is left without it. Then an
++     * edge, only where both its ends are. */
++    bool *const back = gv_calloc(r->n ? r->n : 1, sizeof(bool));
++    for (bool more = true; more;) {
++	more = false;
++	for (size_t i = 0; i < r->n; i++) {
++	    taken_t *const t = &r->list[i];
++	    Agnode_t *const n = back[i] ? NULL : agidnode(root, t->node, 0);
++	    if (n && has_subgraph(root, t->sub) && AGID(t->sub) == t->sub_id && agparent(t->sub) && agsubnode(agparent(t->sub), n, 0)) {
++		agsubnode(t->sub, n, 1);
++		back[i] = more = true;
++	    }
++	}
++    }
++    for (size_t i = 0; i < r->n; i++)
++	if (!back[i])
++	    r->list[i].sub = NULL;
++    free(back);
+     for (size_t i = 0; i < r->n; i++) {
+ 	taken_t *const t = &r->list[i];
+-	Agnode_t *const n = agidnode(root, t->node, 0);
+-	if (n && has_subgraph(root, t->sub) && AGID(t->sub) == t->sub_id) {
+-	    agsubnode(t->sub, n, 1);
+-	    for (size_t j = 0; j < t->n_edges; j++) {
+-		Agnode_t *const tail = agidnode(root, t->edges[j].tail, 0);
+-		Agnode_t *const head = agidnode(root, t->edges[j].head, 0);
+-		Agedge_t *const e = tail && head ? agidedge(root, tail, head, t->edges[j].id, 0) : NULL;
+-		if (e)
+-		    agsubedge(t->sub, e, 1);
+-	    }
++	for (size_t j = 0; t->sub && j < t->n_edges; j++) {
++	    Agnode_t *const tail = agidnode(t->sub, t->edges[j].tail, 0);
++	    Agnode_t *const head = agidnode(t->sub, t->edges[j].head, 0);
++	    Agedge_t *const e = tail && head ? agidedge(root, tail, head, t->edges[j].id, 0) : NULL;
++	    if (e)
++		agsubedge(t->sub, e, 1);
+ 	}
+ 	free(t->edges);
+     }
+     free(r->list);
+     agdelrec(root, "packcloser_taken");
++}
++
++/* packcloser: the nodes and edges dot made for a layout name the graph's
++ * own, and the graph's own name them. They are freed when the layout ends,
++ * made or given up, not when it is released: in between, the caller may
++ * delete a node or an edge, and they would be read through it. */
++static void free_made(graph_t *g)
++{
++    extern void dot_free_merged(graph_t *g);
++    dot_free_merged(g);
++    free_kept(g);
++    free_virtual_node_list(GD_nlist(g));
++    GD_nlist(g) = NULL;
+ }
+ 
+ /* delete the layout (but retain the underlying graph) */
+@@ -442,7 +471,7 @@
+     edge_t *e;
+ 
+     put_back_taken(g);
+-    extern void dot_free_merged(graph_t *g); dot_free_merged(g); free_kept(g); free_virtual_node_list(GD_nlist(g));
++    free_made(g);
+     for (n = agfstnode(g); n; n = agnxtnode(g, n)) {
+ 	/* packcloser: a failed layout of a packed graph leaves the components it did not reach unprepared */
+ 	for (e = agfstout(g, n); e; e = agnxtout(g, e)) {
+@@ -763,11 +792,12 @@
+ void dot_layout(Agraph_t * g)
+ {
+     if (agnnodes(g)) {
+-	if (doDot(g) != 0) { extern int packcloser_layout_failed; packcloser_layout_failed = 1;
++	if (doDot(g) != 0) { extern int packcloser_layout_failed; packcloser_layout_failed = 1; free_made(g);
+ 	    return;
+ 	}
+     }
+     dotneato_postprocess(g);
++    free_made(g);
+ }
+ 
+ Agraph_t * dot_root (void* p)

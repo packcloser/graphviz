@@ -2334,6 +2334,22 @@ edit "${gv}/lib/gvc/gvlayout.c" \
   '^    GD_gvc(g) = gvc; GD_has_labels(g) = 0;$' \
   "gvLayoutJobs' record of the graph"
 
+# The nodes and edges dot makes for a layout stayed until the layout was
+# released (dot_cleanup, lib/dotgen/dotinit.c), on a list that runs through
+# the graph's own nodes, and each names the nodes at its ends. A node of the
+# root deleted between gvLayout and gvFreeLayout was then read after it was
+# freed, and the release stopped the instance or went on over freed memory;
+# upstream has the same walk. Nothing reads them once the layout is made:
+# they are freed when it ends, made or given up, and the release walks the
+# nodes the graph still has. What a layout took out of a cluster goes back
+# in two passes: the nodes, each where the subgraph above still has it, from
+# the top down, then the edges whose two ends are there. A node the caller
+# took out of a cluster since then stays out of it, and of the clusters
+# inside it.
+# Applied to dotinit.c as the fixes above left it.
+apply release-made.patch "${gv}/lib/dotgen/dotinit.c" ae3dccf4532d5abc784dd42264843f408436738ed55b583fe756ecf7a9291e01 \
+  'packcloser: the nodes and edges dot made for a layout name'
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
