@@ -5350,6 +5350,47 @@ static int a_layout_gives_back_what_it_took_from_a_cluster(GVC_t *gvc) {
   return 0;
 }
 
+/* A graph laid out again with no gvFreeLayout in between: as Graphviz has it
+ * dot lays out over the layout still there and stops on an assertion. Each
+ * layout is the first, and one free frees it. */
+static int a_layout_not_freed_is_freed_by_the_next(GVC_t *gvc) {
+  static const char *const engines[] = {"dot", "neato", "fdp", "circo",
+                                        "twopi", "osage"};
+  for (size_t i = 0; i < sizeof(engines) / sizeof(engines[0]); i++) {
+    Agraph_t *graph = agmemread(
+        "digraph { subgraph cluster_a { a; b; c; a -> b; b -> c; subgraph"
+        " cluster_in { a; b; a -> b } } { rank=same; a; x } x -> c }");
+    if (graph == NULL) {
+      fputs("layout not freed: no graph read\n", stderr);
+      return 1;
+    }
+    char *first = NULL;
+    for (int round = 0; round < 3; round++) {
+      char *data = NULL;
+      size_t length = 0;
+      if (gvLayout(gvc, graph, engines[i]) != 0 ||
+          gvRenderData(gvc, graph, "plain", &data, &length) != 0) {
+        fprintf(stderr, "layout not freed: %s layout %d is not made\n",
+                engines[i], round);
+        return 1;
+      }
+      if (first == NULL) {
+        first = data;
+      } else if (strcmp(data, first) != 0) {
+        fprintf(stderr, "layout not freed: %s layout %d is not the first\n",
+                engines[i], round);
+        return 1;
+      } else {
+        gvFreeRenderData(data);
+      }
+    }
+    gvFreeRenderData(first);
+    gvFreeLayout(gvc, graph);
+    agclose(graph);
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5476,7 +5517,8 @@ int main(void) {
       flat_edges_of_rank_one_fit_below_rank_zero(gvc) != 0 ||
       ordering_edges_of_a_failed_layout_freed(gvc) != 0 ||
       xlabel_beside_a_label_with_no_width(gvc) != 0 ||
-      a_layout_gives_back_what_it_took_from_a_cluster(gvc) != 0) {
+      a_layout_gives_back_what_it_took_from_a_cluster(gvc) != 0 ||
+      a_layout_not_freed_is_freed_by_the_next(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

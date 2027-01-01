@@ -2292,6 +2292,17 @@ edit "${gv}/lib/dotgen/rank.c" \
   '^      { extern void dot_take_out(graph_t \*s, node_t \*n); dot_take_out(g, n); }$' \
   "node_induce's nodes taken out" 2
 
+# Graphviz asks that a layout be freed before the graph is laid out again
+# (gvFreeLayout), and gvLayoutJobs lays out over a layout still there: dot
+# then stopped on an assertion (delete_fast_node, lib/dotgen/fastgr.c) over
+# what the first layout left on the nodes. A library held in one instance
+# does not stop on a call left out: gvLayoutJobs frees the layout the graph
+# still has.
+edit "${gv}/lib/gvc/gvlayout.c" \
+  's/^    int rc; gvusershape_layout_begins();/    int rc; if (aggetrec(g, "packcloser_laid_out", 0)) gvFreeLayout(gvc, g); gvusershape_layout_begins();/' \
+  '^    int rc; if (aggetrec(g, "packcloser_laid_out", 0)) gvFreeLayout(gvc, g); gvusershape_layout_begins();' \
+  "gvLayoutJobs' start"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint
