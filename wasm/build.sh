@@ -2377,6 +2377,20 @@ apply nodebefore-edge.patch "${gv}/lib/cgraph/edge.c" 5cb71c1bdce78269784774c5c1
 apply nodebefore-node.patch "${gv}/lib/cgraph/node.c" 3d08a3ba82cd7a7ceeea012329bec4885c0f7339bf35e2754ff3d17f0afc6fdf \
   "packcloser: a node's sequence number orders it"
 
+# dot puts in each cluster of the graph it lays out the edges of that graph
+# between the cluster's nodes (node_induce, lib/dotgen/rank.c), and so in
+# every subgraph above the cluster that lacked them, and nothing took them
+# out: a cluster laid out by itself after the graph that holds it had its
+# nodes ranked by edges the caller never put in it. Each edge put in is noted
+# with what a layout takes out (above) and taken out when the layout is
+# freed. Applied to dotinit.c as the fixes above left it.
+apply put-in-taken-out.patch "${gv}/lib/dotgen/dotinit.c" 15139ef3a321338c0553decd81ca570f3a478b18f40149b5002d9aefad337eb4 \
+  'packcloser: the layout puts in a cluster the edges of the root'
+edit "${gv}/lib/dotgen/rank.c" \
+  's/^        agsubedge(g, e, 1);$/        { extern void dot_put_in(graph_t *s, edge_t *e); dot_put_in(g, e); }/' \
+  '^        { extern void dot_put_in(graph_t \*s, edge_t \*e); dot_put_in(g, e); }$' \
+  "node_induce's edges put in"
+
 # Graphviz's libraries, each compiled whole, and its three built-in plugins.
 libs=(
   lib/ast lib/cdt lib/cgraph lib/circogen lib/common lib/dotgen lib/edgepaint

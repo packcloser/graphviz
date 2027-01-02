@@ -1,0 +1,66 @@
+--- lib/dotgen/dotinit.c
++++ lib/dotgen/dotinit.c
+@@ -356,6 +356,7 @@
+     size_t node;
+     size_t *edges;
+     size_t n_edges;
++    bool put_in; /* an edge the layout put in sub, not a node it took out */
+ } taken_t;
+ 
+ /* Stays on the root once made: marks counts up for as long as the graph
+@@ -390,8 +391,31 @@
+ 	t.edges = gv_recalloc(t.edges, t.n_edges, t.n_edges + 1, sizeof(size_t));
+ 	t.edges[t.n_edges++] = taken_mark(r, AGMKOUT(e));
+     }
++    r->list = gv_recalloc(r->list, r->n, r->n + 1, sizeof(taken_t));
++    r->list[r->n++] = t;
++}
++
++/* packcloser: the layout puts in a cluster the edges of the root between the
++ * cluster's nodes (node_induce, rank.c), and so in every subgraph above that
++ * lacked them. Each is noted with the topmost subgraph it was put in, and
++ * taken out of it, and so of those below, when the layout is freed. */
++void dot_put_in(graph_t *s, edge_t *e)
++{
++    Agraph_t *const root = agroot(s);
++    if (s == root || agsubedge(s, e, 0))
++	return;
++    Agraph_t *top = s;
++    while (agparent(top) != root && !agsubedge(agparent(top), e, 0))
++	top = agparent(top);
++    taken_rec_t *r = (taken_rec_t *)aggetrec(root, "packcloser_taken", 0);
++    if (!r)
++	r = agbindrec(root, "packcloser_taken", sizeof(taken_rec_t), false);
++    taken_t t = {.sub = top, .sub_id = AGID(top), .sub_seq = AGSEQ(top), .put_in = true};
++    t.edges = gv_calloc(1, sizeof(size_t));
++    t.edges[t.n_edges++] = taken_mark(r, AGMKOUT(e));
+     r->list = gv_recalloc(r->list, r->n, r->n + 1, sizeof(taken_t));
+     r->list[r->n++] = t;
++    agsubedge(s, e, 1);
+ }
+ 
+ /* Takes n out of s and the subgraphs under it, as agdelete does. */
+@@ -468,7 +492,7 @@
+ 	more = false;
+ 	for (size_t i = 0; i < r->n; i++) {
+ 	    taken_t *const t = &r->list[i];
+-	    Agnode_t *const n = back[i] ? NULL : found[t->node - r->first - 1];
++	    Agnode_t *const n = back[i] || t->put_in ? NULL : found[t->node - r->first - 1];
+ 	    if (n && has_subgraph(root, t->sub) && AGID(t->sub) == t->sub_id && AGSEQ(t->sub) == t->sub_seq && agparent(t->sub) && agsubnode(agparent(t->sub), n, 0)) {
+ 		agsubnode(t->sub, n, 1);
+ 		back[i] = more = true;
+@@ -482,6 +506,14 @@
+ 	    if (e && agsubnode(t->sub, agtail(e), 0) && agsubnode(t->sub, aghead(e), 0))
+ 		agsubedge(t->sub, e, 1);
+ 	}
++    }
++    /* What the layout put in goes out last: a node taken out after an edge
++     * was put in on it had that edge noted as its own, and put back above. */
++    for (size_t i = 0; i < r->n; i++) {
++	taken_t *const t = &r->list[i];
++	Agedge_t *const e = t->put_in ? found[t->edges[0] - r->first - 1] : NULL;
++	if (e && has_subgraph(root, t->sub) && AGID(t->sub) == t->sub_id && AGSEQ(t->sub) == t->sub_seq && agsubedge(t->sub, e, 0))
++	    agdeledge(t->sub, agsubedge(t->sub, e, 0));
+ 	free(t->edges);
+     }
+     free(back);
