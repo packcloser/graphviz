@@ -5701,6 +5701,77 @@ static int a_node_moved_keeps_its_edges(void) {
   return 0;
 }
 
+// The edges a layout puts in the clusters of its graph are out of them when
+// it is freed: the clusters hold what they held, and a cluster laid out
+// after the graph that holds it is drawn as with no layout before.
+static int a_layout_takes_out_the_edges_it_put_in(GVC_t *gvc) {
+  static const char text[] =
+      "digraph G { subgraph cluster_w { subgraph cluster_2 { subgraph x {"
+      " n5; } n6; n7; } n5 -> n6; n6 -> n7; } }";
+  char *drawings[2] = {NULL, NULL};
+  for (int after = 0; after < 2; after++) {
+    Agraph_t *graph = agmemread(text);
+    Agraph_t *outer = graph == NULL ? NULL : agsubg(graph, "cluster_w", 0);
+    Agraph_t *inner = outer == NULL ? NULL : agsubg(outer, "cluster_2", 0);
+    if (inner == NULL) {
+      fputs("edges put in: the graph is not read\n", stderr);
+      return 1;
+    }
+    for (int round = 0; round < 2 * after; round++) {
+      if (gvLayout(gvc, round == 0 ? outer : graph, "dot") != 0) {
+        fprintf(stderr, "edges put in: no layout %d\n", round);
+        return 1;
+      }
+      gvFreeLayout(gvc, round == 0 ? outer : graph);
+      if (agnedges(inner) != 0 || agnedges(outer) != 2 ||
+          agnedges(graph) != 2 || agnnodes(inner) != 3) {
+        fprintf(stderr,
+                "edges put in: after layout %d cluster_2 has %d edges and"
+                " cluster_w %d\n",
+                round, agnedges(inner), agnedges(outer));
+        return 1;
+      }
+    }
+    size_t length = 0;
+    if (gvLayout(gvc, inner, "dot") != 0 ||
+        gvRenderData(gvc, inner, "plain", &drawings[after], &length) != 0) {
+      fputs("edges put in: no drawing of cluster_2\n", stderr);
+      return 1;
+    }
+    gvFreeLayout(gvc, inner);
+    agclose(graph);
+  }
+  const int same = strcmp(drawings[0], drawings[1]) == 0;
+  gvFreeRenderData(drawings[0]);
+  gvFreeRenderData(drawings[1]);
+  if (!same) {
+    fputs("edges put in: cluster_2 is not drawn as with no layout before\n",
+          stderr);
+    return 1;
+  }
+  /* n3 is taken out of the cluster for its rank set after its edge was put
+   * in, and put back: the edge is not put back with it. */
+  Agraph_t *graph = agmemread("digraph G { n2 -> n1; n3 -> n2; subgraph"
+                              " cluster_1 { n0; n2; n3; } { rank=min; n3; } }");
+  Agraph_t *cluster = graph == NULL ? NULL : agsubg(graph, "cluster_1", 0);
+  if (cluster == NULL || gvLayout(gvc, graph, "dot") != 0) {
+    fputs("edges put in: no layout with a rank set\n", stderr);
+    return 1;
+  }
+  gvFreeLayout(gvc, graph);
+  const int edges = agnedges(cluster);
+  const int nodes = agnnodes(cluster);
+  agclose(graph);
+  if (edges != 0 || nodes != 3) {
+    fprintf(stderr,
+            "edges put in: with a rank set the cluster has %d edges and %d"
+            " nodes\n",
+            edges, nodes);
+    return 1;
+  }
+  return 0;
+}
+
 int main(void) {
   if (renamed_in_a_subgraph() != 0 || an_edge_taken_into_a_subgraph() != 0 ||
       an_edge_taken_in_either_way_round() != 0 ||
@@ -5833,7 +5904,8 @@ int main(void) {
       a_subgraph_is_laid_out_whatever_was_before(gvc) != 0 ||
       a_layout_is_released_after_the_graph_changed(gvc) != 0 ||
       a_layout_puts_back_the_node_it_took(gvc) != 0 ||
-      a_node_moved_keeps_its_edges() != 0) {
+      a_node_moved_keeps_its_edges() != 0 ||
+      a_layout_takes_out_the_edges_it_put_in(gvc) != 0) {
     return 1;
   }
   printf("graphviz %s\n", gvcVersion(gvc));

@@ -310,4 +310,5 @@ echo "dot: a cluster after the cluster beside it, and the root after a cluster, 
 echo "dot: a layout is released after a node was deleted or taken out of a cluster"
 echo "dot: a layout puts back the node it took out, renamed or moved, and not one made again under its name"
 echo "a node moved before another keeps its edges, and the graph closes"
+echo "dot: a layout takes out of the clusters the edges it put in them"
 echo "the dot engine: 5 nodes laid out"
